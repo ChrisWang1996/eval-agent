@@ -1,0 +1,25 @@
+# LLM API 配置
+# 支持任何 OpenAI 兼容的 API（硅基流动、OpenAI、本地部署等）
+
+provider:
+  base_url: "https://api.siliconflow.cn/v1"
+  api_key_env: "SILICONFLOW_API_KEY"     # 从环境变量读取
+
+model:
+  name: "Pro/zai-org/GLM-5"
+  max_tokens: 8192
+  temperature: 0.1
+
+request:
+  timeout_seconds: 60
+  max_retries: 3
+  retry_base_delay: 5
+  retry_max_delay: 60
+
+extra_params:
+  enable_thinking: false
+
+batching:
+  batch_size: 10
+  rate_limit_rpm: 60         # 每分钟最大请求数
+  concurrent_requests: 3     # 并发请求数（预留，当前未实现）
