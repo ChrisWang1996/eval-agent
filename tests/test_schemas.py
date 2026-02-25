@@ -87,10 +87,10 @@ class TestRoutedItem:
         eval_item = EvalItem(eval_id="r1", input_text="q", output_text="a")
         routed = RoutedItem(
             eval_id="r1",
-            operator="binary-classification",
+            operator="multiclass-classification",
             eval_item=eval_item,
         )
-        assert routed.operator == "binary-classification"
+        assert routed.operator == "multiclass-classification"
 
     def test_with_config(self):
         eval_item = EvalItem(eval_id="r2", input_text="q", output_text="a")
@@ -109,24 +109,24 @@ class TestRoutedBatch:
         items = [
             RoutedItem(
                 eval_id="b1",
-                operator="binary-classification",
+                operator="multiclass-classification",
                 eval_item=eval_item,
             )
         ]
         batch = RoutedBatch(
-            operator="binary-classification",
+            operator="multiclass-classification",
             items=items,
             total_count=1,
         )
         assert batch.total_count == 1
-        assert batch.operator == "binary-classification"
+        assert batch.operator == "multiclass-classification"
 
 
 class TestEvalResult:
     def test_create_success(self):
         result = EvalResult(
             eval_id="res_001",
-            operator="binary-classification",
+            operator="multiclass-classification",
             prediction=1,
             expected=1,
             score=1.0,
@@ -168,7 +168,7 @@ class TestEvalResult:
     def test_serialization_roundtrip(self):
         result = EvalResult(
             eval_id="res_005",
-            operator="binary-classification",
+            operator="multiclass-classification",
             prediction=0,
             expected=1,
             score=0.0,
@@ -185,7 +185,7 @@ class TestEvalResult:
 class TestOperatorResults:
     def test_create(self):
         results = OperatorResults(
-            operator="binary-classification",
+            operator="multiclass-classification",
             results=[],
             total_count=0,
             success_count=0,
@@ -195,7 +195,7 @@ class TestOperatorResults:
 
     def test_with_metrics(self):
         results = OperatorResults(
-            operator="binary-classification",
+            operator="multiclass-classification",
             results=[],
             total_count=100,
             success_count=95,
@@ -208,12 +208,12 @@ class TestOperatorResults:
 class TestOperatorReport:
     def test_create(self):
         report = OperatorReport(
-            operator="binary-classification",
+            operator="multiclass-classification",
             description="相关性二分类评估",
             total_count=100,
             metrics={"accuracy": 0.85},
         )
-        assert report.operator == "binary-classification"
+        assert report.operator == "multiclass-classification"
 
 
 class TestEvalReport:

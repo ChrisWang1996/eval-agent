@@ -18,11 +18,11 @@ from scripts.utils.schemas import (
 def sample_operator_results():
     """构造两个算子的结果"""
     binary_results = OperatorResults(
-        operator="binary-classification",
+        operator="multiclass-classification",
         results=[
-            EvalResult(eval_id="e001", operator="binary-classification", prediction=1, expected=1, score=1.0, passed=True),
-            EvalResult(eval_id="e002", operator="binary-classification", prediction=0, expected=1, score=0.0, passed=False),
-            EvalResult(eval_id="e003", operator="binary-classification", prediction=1, expected=0, score=0.0, passed=False),
+            EvalResult(eval_id="e001", operator="multiclass-classification", prediction=1, expected=1, score=1.0, passed=True),
+            EvalResult(eval_id="e002", operator="multiclass-classification", prediction=0, expected=1, score=0.0, passed=False),
+            EvalResult(eval_id="e003", operator="multiclass-classification", prediction=1, expected=0, score=0.0, passed=False),
         ],
         total_count=3,
         success_count=3,
@@ -47,7 +47,7 @@ class TestBuildOperatorReports:
     def test_builds_reports_for_each_operator(self, sample_operator_results):
         reports = build_operator_reports(sample_operator_results)
         assert len(reports) == 2
-        assert reports[0].operator == "binary-classification"
+        assert reports[0].operator == "multiclass-classification"
         assert reports[1].operator == "quality-scoring"
 
     def test_captures_failed_examples(self, sample_operator_results):
@@ -79,12 +79,12 @@ class TestBuildOperatorReports:
 
 class TestGenerateRecommendations:
     def test_low_accuracy_recommendation(self):
-        reports = [OperatorReport(operator="binary-clf", total_count=10, metrics={"accuracy": 0.5})]
+        reports = [OperatorReport(operator="multiclass-clf", total_count=10, metrics={"accuracy": 0.5})]
         recs = generate_recommendations(reports)
         assert any("准确率" in r for r in recs)
 
     def test_low_f1_recommendation(self):
-        reports = [OperatorReport(operator="binary-clf", total_count=10, metrics={"f1": 0.3})]
+        reports = [OperatorReport(operator="multiclass-clf", total_count=10, metrics={"f1": 0.3})]
         recs = generate_recommendations(reports)
         assert any("F1" in r for r in recs)
 
@@ -105,13 +105,13 @@ class TestGenerateMarkdownReport:
             report_id="test-001",
             total_evaluated=5,
             operators=[
-                OperatorReport(operator="binary-clf", total_count=5, metrics={"accuracy": 0.8}),
+                OperatorReport(operator="multiclass-clf", total_count=5, metrics={"accuracy": 0.8}),
             ],
             recommendations=["建议1"],
         )
         md = generate_markdown_report(report)
         assert "test-001" in md
-        assert "binary-clf" in md
+        assert "multiclass-clf" in md
         assert "0.8000" in md
         assert "建议1" in md
 
@@ -129,10 +129,10 @@ class TestGenerateMarkdownReport:
 
 class TestLoadOperatorResults:
     def test_loads_from_directory(self, tmp_path):
-        op_dir = tmp_path / "binary-clf"
+        op_dir = tmp_path / "multiclass-clf"
         op_dir.mkdir()
         data = OperatorResults(
-            operator="binary-clf",
+            operator="multiclass-clf",
             results=[],
             total_count=0,
             success_count=0,
@@ -141,7 +141,7 @@ class TestLoadOperatorResults:
         (op_dir / "results.json").write_text(json.dumps(data.model_dump()), encoding="utf-8")
         results = load_operator_results(str(tmp_path))
         assert len(results) == 1
-        assert results[0].operator == "binary-clf"
+        assert results[0].operator == "multiclass-clf"
 
     def test_empty_directory(self, tmp_path):
         results = load_operator_results(str(tmp_path))

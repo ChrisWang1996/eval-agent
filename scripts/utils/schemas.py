@@ -64,7 +64,7 @@ class DataSummary(BaseModel):
 class RoutedItem(BaseModel):
     """路由后的评估任务"""
     eval_id: str
-    operator: str = Field(description="目标算子名称，如 binary-classification, quality-scoring")
+    operator: str = Field(description="目标算子名称，如 multiclass-classification, quality-scoring, plan-tree-evaluation")
     eval_item: EvalItem
     config: dict = Field(default_factory=dict, description="该算子的评估配置")
 

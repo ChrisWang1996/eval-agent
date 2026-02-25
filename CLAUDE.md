@@ -154,6 +154,7 @@ output:
 - ✅ 评估目标是什么（用户想知道什么）
 - ✅ 执行计划的每个步骤（用什么算子、评估标准是什么）
 - ✅ 如果需要 LLM 推理/生成参考，用什么 prompt
+- ✅ **使用哪些模型**：LLM profile 由用户指定（如 "用 Gemini 生成 gold"、"用 GLM-5 做 judge"），编排器在展示执行计划时列出各步骤使用的 profile。如果用户未指定，使用 `llm_config.yaml` 中的 `active` profile 作为默认值，并在确认时明确告知用户
 
 ## 目录结构
 
@@ -199,11 +200,22 @@ eval-agent/
 
 | 算子 | Agent | 能力 | 适用场景 |
 |------|-------|------|---------|
-| 多分类评估 | `eval-binary-clf` | 逐条做 N 类分类判断 + 混淆矩阵 + 各标签 P/R/F1 + 全局 ACC + 宏平均 | 相关性等级判断、意图识别、情感分析、质量分级等 |
+| 多分类评估 | `eval-multiclass-clf` | 逐条做 N 类分类判断 + 混淆矩阵 + 各标签 P/R/F1 + 全局 ACC + 宏平均 | 相关性等级判断、意图识别、情感分析、质量分级等 |
 | 质量评分 | `eval-quality-score` | 按 rubric 逐条打分 + 分布统计 | 摘要质量、压缩质量、翻译质量等 |
 | 规划树评估 | `eval-plan-tree` | DAG 环检测 + LLM 5 维度打分（意图完整性、逻辑依赖性、金融有效性、并行效率、指令可执行性） | 金融研究规划质量评估 |
 
 算子库会持续扩充。添加新算子 = 新增一个 agent md + 对应的 skill 目录。
+
+### Agent 名 ↔ Operator 名映射
+
+路由时 RoutedBatch / RoutedItem 中的 `operator` 字段使用 **operator 名**（不是 agent 文件名）：
+
+| Agent 文件名 | operator 名（路由/结果中使用） |
+|-------------|--------------------------|
+| `eval-multiclass-clf` | `multiclass-classification` |
+| `eval-quality-score` | `quality-scoring` |
+| `eval-plan-tree` | `plan-tree-evaluation` |
+| `gold-gen` | —（不走 RoutedBatch 路由） |
 
 ## EvalItem 字段说明
 
@@ -303,7 +315,7 @@ RoutedBatch 有批次级别的 `config` 字段，可用于为不同算子指定�
 
 ```json
 {
-  "operator": "binary-classification",
+  "operator": "multiclass-classification",
   "items": [...],
   "total_count": 10,
   "config": {
@@ -360,7 +372,7 @@ RoutedBatch 有批次级别的 `config` 字段，可用于为不同算子指定�
 | data-prep | — | tmp/prepared.json, tmp/summary.json, tmp/data_prep/ | input/, config/ |
 | gold-gen | — | tmp/enriched/ | tmp/prepared.json, config/, scripts/ |
 | orchestrator(路由) | — | tmp/routed/ | tmp/prepared.json, tmp/enriched/, config/ |
-| eval-binary-clf | — | tmp/results/{name}/ | tmp/routed/, tmp/prepared.json, config/, scripts/ |
+| eval-multiclass-clf | — | tmp/results/{name}/ | tmp/routed/, tmp/prepared.json, config/, scripts/ |
 | eval-quality-score | — | tmp/results/{name}/ | tmp/routed/, tmp/prepared.json, config/, scripts/ |
 | eval-plan-tree | — | tmp/results/{name}/ | tmp/routed/, tmp/prepared.json, config/, scripts/ |
 | report-generator | output/ | tmp/report/ | tmp/results/*/, config/ |
