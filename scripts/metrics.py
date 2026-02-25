@@ -1,8 +1,8 @@
 """
 评估指标计算工具
 用法:
-  python scripts/metrics.py binary <results_file>    计算二分类指标
-  python scripts/metrics.py scoring <results_file>   计算评分指标
+  python scripts/metrics.py multiclass <results_file>   计算多分类指标（含二分类）
+  python scripts/metrics.py scoring <results_file>      计算评分指标
 """
 import sys
 import json
@@ -19,35 +19,65 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 
-def compute_binary_metrics(results: list[EvalResult]) -> dict:
-    """计算二分类指标: accuracy, precision, recall, f1"""
-    tp = fp = fn = tn = 0
-    for r in results:
-        if r.status != EvalStatus.SUCCESS:
-            continue
-        predicted = int(r.prediction) if r.prediction is not None else 0
-        actual = int(r.expected) if r.expected is not None else 0
-        if predicted == 1 and actual == 1:
-            tp += 1
-        elif predicted == 1 and actual == 0:
-            fp += 1
-        elif predicted == 0 and actual == 1:
-            fn += 1
-        else:
-            tn += 1
+def compute_multiclass_metrics(results: list[EvalResult]) -> dict:
+    """计算多分类指标: 混淆矩阵、各标签 P/R/F1、全局 ACC、宏平均"""
+    valid = [
+        r for r in results
+        if r.status == EvalStatus.SUCCESS
+        and r.prediction is not None
+        and r.expected is not None
+    ]
+    if not valid:
+        return {"accuracy": 0.0, "total": 0}
 
-    total = tp + fp + fn + tn
-    accuracy = (tp + tn) / total if total else 0.0
-    precision = tp / (tp + fp) if (tp + fp) else 0.0
-    recall = tp / (tp + fn) if (tp + fn) else 0.0
-    f1 = 2 * precision * recall / (precision + recall) if (precision + recall) else 0.0
+    predictions = [str(r.prediction) for r in valid]
+    actuals = [str(r.expected) for r in valid]
+    labels = sorted(set(actuals) | set(predictions))
+
+    # 混淆矩阵: confusion[actual][predicted]
+    confusion = {l: {ll: 0 for ll in labels} for l in labels}
+    correct = 0
+    for pred, actual in zip(predictions, actuals):
+        confusion[actual][pred] += 1
+        if pred == actual:
+            correct += 1
+
+    total = len(valid)
+    accuracy = correct / total
+
+    # 各类别 P / R / F1
+    per_class = {}
+    for label in labels:
+        tp = confusion[label][label]
+        fp = sum(confusion[other][label] for other in labels if other != label)
+        fn = sum(confusion[label][other] for other in labels if other != label)
+        support = sum(confusion[label].values())
+
+        precision = tp / (tp + fp) if (tp + fp) else 0.0
+        recall = tp / (tp + fn) if (tp + fn) else 0.0
+        f1 = 2 * precision * recall / (precision + recall) if (precision + recall) else 0.0
+
+        per_class[label] = {
+            "precision": round(precision, 4),
+            "recall": round(recall, 4),
+            "f1": round(f1, 4),
+            "support": support,
+        }
+
+    # 宏平均
+    n_cls = len(labels)
+    macro_precision = sum(v["precision"] for v in per_class.values()) / n_cls
+    macro_recall = sum(v["recall"] for v in per_class.values()) / n_cls
+    macro_f1 = sum(v["f1"] for v in per_class.values()) / n_cls
 
     return {
         "accuracy": round(accuracy, 4),
-        "precision": round(precision, 4),
-        "recall": round(recall, 4),
-        "f1": round(f1, 4),
-        "confusion_matrix": {"tp": tp, "fp": fp, "fn": fn, "tn": tn},
+        "macro_precision": round(macro_precision, 4),
+        "macro_recall": round(macro_recall, 4),
+        "macro_f1": round(macro_f1, 4),
+        "per_class_metrics": per_class,
+        "confusion_matrix": confusion,
+        "labels": labels,
         "total": total,
     }
 
@@ -86,11 +116,75 @@ def compute_scoring_metrics(results: list[EvalResult], scale: list[int] = None) 
     return result
 
 
+PLAN_TREE_DIMENSIONS = [
+    "intent_completeness",
+    "logical_dependency",
+    "financial_validity",
+    "parallelism_efficiency",
+    "instruction_executability",
+]
+
+
+def compute_plan_tree_metrics(results: list[EvalResult]) -> dict:
+    """计算规划树评估指标：各维度均值、通过率、环检测统计。
+
+    prediction 字段应为 dict，包含 5 个维度分数（0-5）和 has_cycle 标志。
+    score 字段应为归一化后的 overall_score（overall/5.0）。
+    passed 字段：overall_score >= 3.0 且所有维度 >= 2.0。
+    """
+    valid = [
+        r for r in results
+        if r.status == EvalStatus.SUCCESS
+        and isinstance(r.prediction, dict)
+    ]
+    if not valid:
+        return {"total": 0}
+
+    overall_scores = []
+    dim_scores: dict[str, list[float]] = {d: [] for d in PLAN_TREE_DIMENSIONS}
+    pass_count = 0
+    cycle_count = 0
+
+    for r in valid:
+        pred = r.prediction
+        overall_scores.append(r.score * 5.0)  # 反归一化到 0-5
+        if r.passed:
+            pass_count += 1
+        if pred.get("has_cycle", False):
+            cycle_count += 1
+        for d in PLAN_TREE_DIMENSIONS:
+            if d in pred and isinstance(pred[d], (int, float)):
+                dim_scores[d].append(float(pred[d]))
+
+    n = len(valid)
+    avg_overall = sum(overall_scores) / n
+
+    dimension_averages = {}
+    for d in PLAN_TREE_DIMENSIONS:
+        scores = dim_scores[d]
+        dimension_averages[d] = round(sum(scores) / len(scores), 4) if scores else 0.0
+
+    return {
+        "avg_overall_score": round(avg_overall, 4),
+        "dimension_averages": dimension_averages,
+        "pass_rate": round(pass_count / n, 4),
+        "cycle_detected_count": cycle_count,
+        "score_distribution": {
+            "below_2": sum(1 for s in overall_scores if s < 2.0),
+            "2_to_3": sum(1 for s in overall_scores if 2.0 <= s < 3.0),
+            "3_to_4": sum(1 for s in overall_scores if 3.0 <= s < 4.0),
+            "above_4": sum(1 for s in overall_scores if s >= 4.0),
+        },
+        "total": n,
+    }
+
+
 def main():
     if len(sys.argv) < 3:
         print("用法:")
-        print("  python scripts/metrics.py binary <results_file>")
+        print("  python scripts/metrics.py multiclass <results_file>")
         print("  python scripts/metrics.py scoring <results_file>")
+        print("  python scripts/metrics.py plan-tree <results_file>")
         sys.exit(1)
 
     mode = sys.argv[1]
@@ -102,10 +196,12 @@ def main():
     operator_results = OperatorResults(**data)
     results = operator_results.results
 
-    if mode == "binary":
-        metrics = compute_binary_metrics(results)
+    if mode == "multiclass":
+        metrics = compute_multiclass_metrics(results)
     elif mode == "scoring":
         metrics = compute_scoring_metrics(results)
+    elif mode == "plan-tree":
+        metrics = compute_plan_tree_metrics(results)
     else:
         print(f"未知模式: {mode}")
         sys.exit(1)

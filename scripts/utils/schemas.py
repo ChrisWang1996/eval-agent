@@ -74,6 +74,14 @@ class RoutedBatch(BaseModel):
     operator: str = Field(description="算子名称")
     items: list[RoutedItem]
     total_count: int
+    config: dict = Field(
+        default_factory=dict,
+        description=(
+            "算子级别的批次配置（可覆盖全局 llm_config.yaml 的设置）。"
+            "llm_profile: 指定该批次使用的 LLM profile 名称（如 'openrouter'）。"
+            "示例: {'llm_profile': 'openrouter', 'batch_size': 5}"
+        ),
+    )
 
 
 # ============ 评估执行阶段 ============

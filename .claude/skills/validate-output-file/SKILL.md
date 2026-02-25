@@ -1,7 +1,7 @@
 ---
 name: validate-output-file
 description: 校验 agent 输出文件是否存在、格式是否正确、内容是否符合 schema
-user-invocable: false
+user-invokable: false
 ---
 
 ## 输出文件校验

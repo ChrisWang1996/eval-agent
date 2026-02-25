@@ -1,25 +1,70 @@
-# LLM API 配置
-# 支持任何 OpenAI 兼容的 API（硅基流动、OpenAI、本地部署等）
+# LLM API 配置 — 多 Provider 支持
+#
+# 切换 provider 的两种方式：
+#   1. 修改下面的 active 字段
+#   2. 运行时设置环境变量（优先级更高）: export LLM_PROFILE=openrouter
+#
+# 接入新 Provider：在 profiles 下仿照现有格式添加一个新条目，
+# 填写 base_url / api_key_env / model，其余字段可按需调整。
+# 只要目标 API 是 OpenAI 兼容格式，通常这三个字段就够了。
 
-provider:
-  base_url: "https://api.siliconflow.cn/v1"
-  api_key_env: "SILICONFLOW_API_KEY"     # 从环境变量读取
+active: siliconflow
 
-model:
-  name: "Pro/zai-org/GLM-5"
-  max_tokens: 8192
-  temperature: 0.1
+profiles:
 
-request:
-  timeout_seconds: 60
-  max_retries: 3
-  retry_base_delay: 5
-  retry_max_delay: 60
+  # ── 硅基流动 ────────────────────────────────────────────────
+  siliconflow:
+    base_url: "https://api.siliconflow.cn/v1"
+    api_key_env: "SILICONFLOW_API_KEY"
+    model: "Pro/zai-org/GLM-5"
+    max_tokens: 8192
+    temperature: 0.1
+    timeout: 60
+    max_retries: 3
+    retry_base_delay: 5
+    retry_max_delay: 60
+    # Provider-specific 请求体字段（直透到 API request body）
+    # 开启 thinking 示例: enable_thinking: true
+    extra_body: {}
+    # Provider-specific HTTP 请求头（直透到请求头，认证头自动添加）
+    extra_headers: {}
 
-extra_params:
-  enable_thinking: false
+  # ── OpenRouter ──────────────────────────────────────────────
+  openrouter:
+    base_url: "https://openrouter.ai/api/v1"
+    api_key_env: "OPENROUTER_API_KEY"
+    model: "google/gemini-3-pro-preview"
+    max_tokens: 8192
+    temperature: 0.1
+    timeout: 120
+    max_retries: 3
+    retry_base_delay: 5
+    retry_max_delay: 60
+    # OpenRouter reasoning 示例:
+    #   extra_body:
+    #     reasoning:
+    #       effort: "medium"
+    extra_body: {}
+    extra_headers: {}
 
+  # ── 添加自定义 Provider 的模板 ──────────────────────────────
+  # 复制以下注释块，去掉 # 号，填写对应字段即可：
+  #
+  # my_provider:
+  #   base_url: "https://api.example.com/v1"
+  #   api_key_env: "MY_API_KEY"          # .env 文件中对应的变量名
+  #   model: "my-model-name"
+  #   max_tokens: 4096
+  #   temperature: 0.0
+  #   timeout: 60
+  #   max_retries: 3
+  #   retry_base_delay: 5
+  #   retry_max_delay: 60
+  #   extra_body: {}                     # provider 私有参数放这里
+  #   extra_headers: {}                  # 需要额外 header 的放这里
+
+# ── 批处理配置（全局，不随 profile 变化）──────────────────────
 batching:
   batch_size: 10
-  rate_limit_rpm: 60         # 每分钟最大请求数
-  concurrent_requests: 3     # 并发请求数（预留，当前未实现）
+  rate_limit_rpm: 60
+  concurrent_requests: 3

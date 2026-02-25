@@ -1,7 +1,7 @@
 ---
 name: summarize-results
 description: 汇总评估结果，计算各类聚合指标
-user-invocable: false
+user-invokable: false
 ---
 
 ## 结果汇总
@@ -20,9 +20,12 @@ user-invocable: false
 
 ### 按算子类型的专项指标
 
-**二分类算子** (`binary-classification`):
-- `accuracy`, `precision`, `recall`, `f1`
-- `confusion_matrix`: {tp, fp, fn, tn}
+**多分类算子** (`multiclass-classification`):
+- `accuracy` — 全局准确率
+- `macro_precision`, `macro_recall`, `macro_f1` — 宏平均指标
+- `per_class_metrics`: 每个标签的 `{precision, recall, f1, support}`
+- `confusion_matrix`: N×N 矩阵，`confusion_matrix[actual][predicted]`
+- `labels`: 所有类别标签列表
 
 **质量评分算子** (`quality-scoring`):
 - `avg_score`, `median_score`, `min_score`, `max_score`
@@ -30,7 +33,7 @@ user-invocable: false
 
 ### 可用脚本工具
 `scripts/metrics.py` 提供：
-- `compute_binary_metrics(results)` — 二分类指标
+- `compute_multiclass_metrics(results)` — 分类指标（支持任意标签，含二分类）：混淆矩阵 + 各标签 P/R/F1 + 全局 ACC + 宏平均
 - `compute_scoring_metrics(results)` — 评分指标
 
 ### 输出格式

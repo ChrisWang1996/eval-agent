@@ -81,11 +81,14 @@ goal: "评估压缩策略的输出质量，看相关性判断是否准确"
 # 3. 执行计划（编排器规划，用户确认）
 steps:
   - action: "llm_judge"              # LLM 评判
-    operator: "binary-classification"
-    task_description: "判断 chunk 与 query 的相关性"
-    criteria: |
-      相关(1): chunk 内容与 query 有直接关联
-      不相关(0): chunk 内容与 query 无关
+    operator: "multiclass-classification"
+    task_description: "判断 chunk 与 query 的相关性等级"
+    llm_profile: "siliconflow"       # 可选：指定该算子使用的 judge 模型 profile
+                                     # 省略则使用 llm_config.yaml 的 active profile
+    labels:                          # 合法类别标签及含义（多分类必填）
+      "0": "不相关：chunk 内容与 query 无关"
+      "1": "部分相关：chunk 内容与 query 有一定关联"
+      "2": "高度相关：chunk 内容与 query 直接相关"
     input_fields:                    # 告诉算子各字段含义
       input_text: "query（用户查询）"
       output_text: "chunk（待评估的检索结果）"
@@ -128,10 +131,10 @@ output:
 
 我计划这样做：
 
-【步骤 1】相关性二分类评估
-  - 让 LLM 判断每条 compressed_content 是否与 query 相关
-  - 和 relevance_score 对比，算 P/R/F1/ACC
-  - 用算子: binary-classification
+【步骤 1】相关性多分类评估
+  - 让 LLM 判断每条 compressed_content 与 query 的相关性等级（0/1/2）
+  - 和 relevance_score 对比，算混淆矩阵、各标签 P/R/F1、全局 ACC
+  - 用算子: multiclass-classification
 
 【步骤 2】压缩质量评分（仅对相关样本）
   - 对 relevance_score > 0 的样本
@@ -186,10 +189,19 @@ eval-agent/
 
 算子是可复用的评估能力单元，每个算子 = agent 定义 + skill(s)。
 
+**数据准备层算子**（产出数据，不产出评估结果）：
+
 | 算子 | Agent | 能力 | 适用场景 |
 |------|-------|------|---------|
-| 二分类评估 | `eval-binary-clf` | 逐条做二分类判断 + P/R/F1/ACC | 相关性判断、意图识别、情感分析等 |
+| Gold Answer 生成 | `gold-gen` | 调用高质量 LLM 批量生成参考答案，写入 `tmp/enriched/` | 无 gold answer 时用强模型生成；可并行生成多版本再选优 |
+
+**评估层算子**（产出 OperatorResults）：
+
+| 算子 | Agent | 能力 | 适用场景 |
+|------|-------|------|---------|
+| 多分类评估 | `eval-binary-clf` | 逐条做 N 类分类判断 + 混淆矩阵 + 各标签 P/R/F1 + 全局 ACC + 宏平均 | 相关性等级判断、意图识别、情感分析、质量分级等 |
 | 质量评分 | `eval-quality-score` | 按 rubric 逐条打分 + 分布统计 | 摘要质量、压缩质量、翻译质量等 |
+| 规划树评估 | `eval-plan-tree` | DAG 环检测 + LLM 5 维度打分（意图完整性、逻辑依赖性、金融有效性、并行效率、指令可执行性） | 金融研究规划质量评估 |
 
 算子库会持续扩充。添加新算子 = 新增一个 agent md + 对应的 skill 目录。
 
@@ -242,6 +254,29 @@ rm -rf tmp/*
 
 完成后检查 `tmp/prepared.json` 和 `tmp/summary.json`，确认数据准备正确。
 
+### Phase 2.5: Gold Answer 生成（按需）
+
+**当任务需要 gold answer 但数据集中没有时**，在路由前先生成。
+
+调用 `gold-gen` sub-agent，通过 Task 描述传入：
+- `version_name`：版本标识（如 `gemini_gold`）
+- `llm_profile`：使用的 LLM profile（如 `openrouter_gemini`）
+- `prompt_template`：生成 gold answer 的 prompt，包含 `{input_text}` 占位符
+
+**多版本并行生成 + 选优**：若需要比较两个模型的 gold answer 质量，可同时发起多个 gold-gen Task（并行），再对生成结果各跑一次 eval-quality-score，最后内联比较分数选出最优版本：
+
+```python
+# Orchestrator 内联选优（几行代码，无需单独算子）
+final_gold = {}
+for eval_id in all_ids:
+    final_gold[eval_id] = (
+        gold_v1[eval_id] if scores_v1[eval_id] >= scores_v2[eval_id]
+        else gold_v2[eval_id]
+    )
+```
+
+完成后，路由评估算子时将 `final_gold[eval_id]` 填入每条 RoutedItem 的 `expected` 字段。
+
 ### Phase 3: 路由分发
 
 根据任务规格，将数据分发给各算子。对每个算子生成一个 RoutedBatch 文件。
@@ -261,6 +296,26 @@ rm -rf tmp/*
   }
 }
 ```
+
+**指定算子使用的 judge 模型（多 provider 场景）**：
+
+RoutedBatch 有批次级别的 `config` 字段，可用于为不同算子指定不同的 LLM judge 模型：
+
+```json
+{
+  "operator": "binary-classification",
+  "items": [...],
+  "total_count": 10,
+  "config": {
+    "llm_profile": "openrouter"
+  }
+}
+```
+
+- `llm_profile` 的值对应 `config/llm_config.yaml` 中 `profiles` 下的 key（如 `"siliconflow"`, `"openrouter"`）
+- 不指定时，算子默认使用 `llm_config.yaml` 中 `active` 字段指定的 profile
+- 同一任务下不同算子可以使用不同的 judge 模型（在各自的 RoutedBatch.config 中独立设置）
+- 数据来源模型（用于生成 output_text 的模型）通过 `metadata.model_name` 区分，与 judge 模型无关
 
 ### Phase 4: 执行评估
 
@@ -303,9 +358,11 @@ rm -rf tmp/*
 | Agent | 写 output/ | 写 tmp/ | 可读 |
 |-------|-----------|---------|------|
 | data-prep | — | tmp/prepared.json, tmp/summary.json, tmp/data_prep/ | input/, config/ |
-| orchestrator(路由) | — | tmp/routed/ | tmp/prepared.json, config/ |
+| gold-gen | — | tmp/enriched/ | tmp/prepared.json, config/, scripts/ |
+| orchestrator(路由) | — | tmp/routed/ | tmp/prepared.json, tmp/enriched/, config/ |
 | eval-binary-clf | — | tmp/results/{name}/ | tmp/routed/, tmp/prepared.json, config/, scripts/ |
 | eval-quality-score | — | tmp/results/{name}/ | tmp/routed/, tmp/prepared.json, config/, scripts/ |
+| eval-plan-tree | — | tmp/results/{name}/ | tmp/routed/, tmp/prepared.json, config/, scripts/ |
 | report-generator | output/ | tmp/report/ | tmp/results/*/, config/ |
 
 ### 用户看到的文件
@@ -326,9 +383,9 @@ output/
   "total_evaluated": 596,
   "operators": [
     {
-      "operator": "binary-classification",
+      "operator": "multiclass-classification",
       "total_count": 596,
-      "metrics": {"accuracy": 0.85, "precision": 0.82, ...},
+      "metrics": {"accuracy": 0.85, "macro_f1": 0.82, "per_class_metrics": {...}, "confusion_matrix": {...}},
       "failed_examples": [...]
     }
   ],

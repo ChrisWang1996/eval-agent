@@ -1,7 +1,7 @@
 ---
 name: quality-scoring
 description: 质量评分能力——LLM 按 rubric 逐条打分 + 分布统计
-user-invocable: false
+user-invokable: false
 ---
 
 ## 质量评分方法论

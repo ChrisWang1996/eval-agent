@@ -40,6 +40,15 @@ skills:
 ### 1. 理解评分标准
 从 config 中读取 rubric，明确每个分数等级的含义。如果没有 rubric，根据任务描述制定评分标准并在输出中记录。
 
+读取批次 LLM 配置（Orchestrator 可通过 `batch.config.llm_profile` 指定该算子使用的 judge 模型）：
+
+```python
+from scripts.utils.llm_client import LLMClient
+
+batch_profile = batch.config.get("llm_profile")
+client = LLMClient(profile=batch_profile) if batch_profile else LLMClient()
+```
+
 ### 2. 逐条评分
 对每条数据，调用 `scripts/utils/llm_client.py` 的 LLMClient：
 - 构造包含评分标准的 prompt

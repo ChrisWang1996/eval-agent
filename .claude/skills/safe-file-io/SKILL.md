@@ -1,7 +1,7 @@
 ---
 name: safe-file-io
 description: 安全文件读写，强制校验写入路径必须在指定的 output/tmp 子目录内，防止越权写入
-user-invocable: false
+user-invokable: false
 ---
 
 ## 安全文件读写规则

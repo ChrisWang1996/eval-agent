@@ -1,22 +1,10 @@
 """测试指标计算模块"""
-import pytest
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.metrics import compute_binary_metrics, compute_scoring_metrics
+from scripts.metrics import compute_multiclass_metrics, compute_scoring_metrics
 from scripts.utils.schemas import EvalResult, EvalStatus
-
-
-def make_binary_result(eval_id, prediction, expected):
-    return EvalResult(
-        eval_id=eval_id,
-        operator="binary-classification",
-        prediction=prediction,
-        expected=expected,
-        score=1.0 if prediction == expected else 0.0,
-        passed=prediction == expected,
-    )
 
 
 def make_scoring_result(eval_id, prediction, score):
@@ -29,54 +17,86 @@ def make_scoring_result(eval_id, prediction, score):
     )
 
 
-class TestBinaryMetrics:
-    def test_perfect_classification(self):
+def make_multiclass_result(eval_id, prediction, expected):
+    return EvalResult(
+        eval_id=eval_id,
+        operator="multiclass-classification",
+        prediction=prediction,
+        expected=expected,
+        score=1.0 if str(prediction) == str(expected) else 0.0,
+        passed=str(prediction) == str(expected),
+    )
+
+
+class TestMulticlassMetrics:
+    def test_perfect_three_class(self):
         results = [
-            make_binary_result("1", 1, 1),
-            make_binary_result("2", 0, 0),
-            make_binary_result("3", 1, 1),
-            make_binary_result("4", 0, 0),
+            make_multiclass_result("1", "A", "A"),
+            make_multiclass_result("2", "B", "B"),
+            make_multiclass_result("3", "C", "C"),
         ]
-        metrics = compute_binary_metrics(results)
+        metrics = compute_multiclass_metrics(results)
         assert metrics["accuracy"] == 1.0
-        assert metrics["precision"] == 1.0
-        assert metrics["recall"] == 1.0
-        assert metrics["f1"] == 1.0
+        assert metrics["macro_precision"] == 1.0
+        assert metrics["macro_recall"] == 1.0
+        assert metrics["macro_f1"] == 1.0
 
-    def test_all_wrong(self):
+    def test_global_accuracy(self):
+        # 4 条，2 条正确
         results = [
-            make_binary_result("1", 1, 0),
-            make_binary_result("2", 0, 1),
+            make_multiclass_result("1", "A", "A"),
+            make_multiclass_result("2", "B", "A"),
+            make_multiclass_result("3", "C", "C"),
+            make_multiclass_result("4", "A", "B"),
         ]
-        metrics = compute_binary_metrics(results)
-        assert metrics["accuracy"] == 0.0
-        assert metrics["precision"] == 0.0
-        assert metrics["recall"] == 0.0
-
-    def test_mixed_results(self):
-        results = [
-            make_binary_result("1", 1, 1),  # TP
-            make_binary_result("2", 1, 0),  # FP
-            make_binary_result("3", 0, 1),  # FN
-            make_binary_result("4", 0, 0),  # TN
-        ]
-        metrics = compute_binary_metrics(results)
+        metrics = compute_multiclass_metrics(results)
         assert metrics["accuracy"] == 0.5
-        assert metrics["precision"] == 0.5
-        assert metrics["recall"] == 0.5
-        assert metrics["confusion_matrix"] == {"tp": 1, "fp": 1, "fn": 1, "tn": 1}
+        assert metrics["total"] == 4
+
+    def test_per_class_metrics(self):
+        # 标签 0/1/2，模拟相关性三分类
+        results = [
+            make_multiclass_result("1", "0", "0"),
+            make_multiclass_result("2", "0", "0"),
+            make_multiclass_result("3", "1", "1"),
+            make_multiclass_result("4", "2", "1"),  # 误判
+            make_multiclass_result("5", "2", "2"),
+        ]
+        metrics = compute_multiclass_metrics(results)
+        assert "per_class_metrics" in metrics
+        # 标签 "1": TP=1, FP=0, FN=1 → precision=1.0, recall=0.5
+        assert metrics["per_class_metrics"]["1"]["precision"] == 1.0
+        assert metrics["per_class_metrics"]["1"]["recall"] == 0.5
+
+    def test_confusion_matrix_structure(self):
+        results = [
+            make_multiclass_result("1", "A", "A"),
+            make_multiclass_result("2", "B", "A"),
+        ]
+        metrics = compute_multiclass_metrics(results)
+        cm = metrics["confusion_matrix"]
+        assert cm["A"]["A"] == 1  # 正确预测 A
+        assert cm["A"]["B"] == 1  # A 被误判为 B
+
+    def test_labels_auto_detected(self):
+        results = [
+            make_multiclass_result("1", "X", "X"),
+            make_multiclass_result("2", "Y", "Z"),
+        ]
+        metrics = compute_multiclass_metrics(results)
+        assert set(metrics["labels"]) == {"X", "Y", "Z"}
 
     def test_empty_results(self):
-        metrics = compute_binary_metrics([])
+        metrics = compute_multiclass_metrics([])
         assert metrics["accuracy"] == 0.0
         assert metrics["total"] == 0
 
     def test_skips_failed_results(self):
         results = [
-            make_binary_result("1", 1, 1),
+            make_multiclass_result("1", "A", "A"),
             EvalResult(
                 eval_id="2",
-                operator="binary-classification",
+                operator="multiclass-classification",
                 prediction=None,
                 score=0.0,
                 passed=False,
@@ -84,18 +104,8 @@ class TestBinaryMetrics:
                 error_message="API error",
             ),
         ]
-        metrics = compute_binary_metrics(results)
+        metrics = compute_multiclass_metrics(results)
         assert metrics["total"] == 1
-
-    def test_all_positive_predictions(self):
-        results = [
-            make_binary_result("1", 1, 1),  # TP
-            make_binary_result("2", 1, 1),  # TP
-            make_binary_result("3", 1, 0),  # FP
-        ]
-        metrics = compute_binary_metrics(results)
-        assert metrics["recall"] == 1.0
-        assert metrics["precision"] == pytest.approx(2/3, abs=0.01)
 
 
 class TestScoringMetrics:

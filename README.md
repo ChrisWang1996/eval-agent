@@ -34,7 +34,7 @@ input/（任意格式）
 
 | 算子 | Agent | 能力 | 适用场景 |
 |------|-------|------|---------|
-| 二分类评估 | `eval-binary-clf` | LLM 逐条判断 + P/R/F1/ACC | 相关性、意图识别、情感分析 |
+| 多分类评估 | `eval-binary-clf` | LLM 逐条 N 类判断 + 混淆矩阵 + 各标签 P/R/F1 + 全局 ACC | 相关性等级、意图识别、情感分析、质量分级 |
 | 质量评分 | `eval-quality-score` | LLM 按 rubric 打分 + 分布统计 | 摘要质量、压缩质量、翻译质量 |
 
 添加新算子 = 新增一个 agent md + 对应的 skill 目录。

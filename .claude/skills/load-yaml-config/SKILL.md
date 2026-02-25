@@ -1,7 +1,7 @@
 ---
 name: load-yaml-config
 description: 加载和解析 YAML 配置文件（LLM 配置等）
-user-invocable: false
+user-invokable: false
 ---
 
 ## YAML 配置加载

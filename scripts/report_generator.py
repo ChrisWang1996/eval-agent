@@ -83,12 +83,30 @@ def generate_recommendations(op_reports: list[OperatorReport]) -> list[str]:
 
     for report in op_reports:
         metrics = report.metrics
-        # 二分类指标
+        # 全局准确率（二分类/多分类通用）
         if "accuracy" in metrics and metrics["accuracy"] < 0.7:
             recommendations.append(
-                f"算子「{report.operator}」准确率仅 {metrics['accuracy']:.2%}，建议优化模型或调整评估标准。"
+                f"算子「{report.operator}」全局准确率仅 {metrics['accuracy']:.2%}，建议优化模型或调整评估标准。"
             )
-        if "f1" in metrics and metrics["f1"] < 0.5:
+        # 多分类：宏平均 F1
+        if "macro_f1" in metrics and metrics["macro_f1"] < 0.5:
+            recommendations.append(
+                f"算子「{report.operator}」宏平均 F1 仅 {metrics['macro_f1']:.3f}，各类别表现差异可能较大，建议逐类分析。"
+            )
+        # 多分类：找出表现最差的类别
+        if "per_class_metrics" in metrics:
+            per_class = metrics["per_class_metrics"]
+            worst_label = min(per_class, key=lambda l: per_class[l].get("f1", 1.0))
+            worst_f1 = per_class[worst_label].get("f1", 0.0)
+            if worst_f1 < 0.5:
+                recommendations.append(
+                    f"算子「{report.operator}」类别「{worst_label}」F1 仅 {worst_f1:.3f}"
+                    f"（support={per_class[worst_label].get('support', '?')}，"
+                    f"precision={per_class[worst_label].get('precision', 0):.3f}，"
+                    f"recall={per_class[worst_label].get('recall', 0):.3f}），需重点关注。"
+                )
+        # 二分类：F1（无 macro_f1 时才判断）
+        if "f1" in metrics and "macro_f1" not in metrics and metrics["f1"] < 0.5:
             recommendations.append(
                 f"算子「{report.operator}」F1 分数仅 {metrics['f1']:.3f}，P/R 可能严重不平衡。"
             )
@@ -128,16 +146,59 @@ def generate_markdown_report(eval_report: EvalReport) -> str:
 
         # 指标表
         if op.metrics:
-            lines.append("| 指标 | 数值 |")
-            lines.append("|------|------|")
-            for k, v in op.metrics.items():
-                if isinstance(v, float):
-                    lines.append(f"| {k} | {v:.4f} |")
-                elif isinstance(v, dict):
-                    lines.append(f"| {k} | {json.dumps(v, ensure_ascii=False)} |")
-                else:
-                    lines.append(f"| {k} | {v} |")
-            lines.append("")
+            is_multiclass = "per_class_metrics" in op.metrics
+
+            if is_multiclass:
+                # 全局指标
+                lines.append("### 全局指标")
+                lines.append("")
+                lines.append("| 指标 | 数值 |")
+                lines.append("|------|------|")
+                for k in ("accuracy", "macro_precision", "macro_recall", "macro_f1", "total"):
+                    if k in op.metrics:
+                        v = op.metrics[k]
+                        lines.append(f"| {k} | {v:.4f} |" if isinstance(v, float) else f"| {k} | {v} |")
+                lines.append("")
+
+                # 各标签 P/R/F1 表
+                per_class = op.metrics["per_class_metrics"]
+                labels = op.metrics.get("labels", sorted(per_class.keys()))
+                lines.append("### 各标签指标")
+                lines.append("")
+                lines.append("| 标签 | Precision | Recall | F1 | Support |")
+                lines.append("|------|-----------|--------|----|---------|")
+                for label in labels:
+                    m = per_class.get(str(label), {})
+                    lines.append(
+                        f"| {label} | {m.get('precision', 0):.4f} | {m.get('recall', 0):.4f} | {m.get('f1', 0):.4f} | {m.get('support', 0)} |"
+                    )
+                lines.append("")
+
+                # N×N 混淆矩阵
+                cm = op.metrics.get("confusion_matrix", {})
+                if cm:
+                    lines.append("### 混淆矩阵（行=真实标签，列=预测标签）")
+                    lines.append("")
+                    header = "| 真实 \\ 预测 | " + " | ".join(str(l) for l in labels) + " |"
+                    sep = "|---" * (len(labels) + 1) + "|"
+                    lines.append(header)
+                    lines.append(sep)
+                    for actual in labels:
+                        row_vals = " | ".join(str(cm.get(str(actual), {}).get(str(pred), 0)) for pred in labels)
+                        lines.append(f"| **{actual}** | {row_vals} |")
+                    lines.append("")
+            else:
+                # 非多分类：保持原有简单表格
+                lines.append("| 指标 | 数值 |")
+                lines.append("|------|------|")
+                for k, v in op.metrics.items():
+                    if isinstance(v, float):
+                        lines.append(f"| {k} | {v:.4f} |")
+                    elif isinstance(v, dict):
+                        lines.append(f"| {k} | {json.dumps(v, ensure_ascii=False)} |")
+                    else:
+                        lines.append(f"| {k} | {v} |")
+                lines.append("")
 
         # 失败案例
         if op.failed_examples:
