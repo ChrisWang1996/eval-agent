@@ -22,7 +22,7 @@ profiles:
     api_key_env: "SILICONFLOW_API_KEY"
     model: "Pro/zai-org/GLM-5"
     max_tokens: 8192
-    temperature: 0.0      # judge 追求稳定，用 0
+    temperature: 0.1      # 极低但非零，避免贪心解码边缘 bug，一致性几乎无损
     timeout: 60
     max_retries: 3
     retry_base_delay: 5
@@ -37,7 +37,7 @@ profiles:
     api_key_env: "OPENROUTER_API_KEY"
     model: "google/gemini-2.5-pro-preview"
     max_tokens: 8192
-    temperature: 0.3      # 生成答案允许略高温度
+    temperature: 0.1      # 金融任务准确性优先，不需要高随机性
     timeout: 120
     max_retries: 3
     retry_base_delay: 5
