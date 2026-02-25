@@ -25,7 +25,7 @@ Orchestrator 通过 Task 描述传入配置（必填项）：
 | 参数 | 说明 | 示例 |
 |------|------|------|
 | `version_name` | 本次生成的版本标识 | `"gemini_gold"`, `"claude_gold"` |
-| `llm_profile` | 使用的 LLM profile（对应 llm_config.yaml） | `"openrouter_gemini"` |
+| `llm_profile` | 使用的 LLM profile（对应 llm_config.yaml） | `"gold_gemini"` |
 | `prompt_template` | 生成 gold answer 的 prompt 模板，用 `{input_text}` 作占位符 | 见下方示例 |
 | `input_field` | 用哪个字段构造 prompt | `"input_text"`（默认）或 `"output_text"` |
 
@@ -50,7 +50,7 @@ batch = PreparedData(**data)
 
 # 从 Task 描述中获取的参数（由 Orchestrator 传入）
 version_name = "..."        # 如 "gemini_gold"
-llm_profile  = "..."        # 如 "openrouter_gemini"
+llm_profile  = "..."        # 如 "gold_gemini"、"gold_claude"
 prompt_template = "..."     # 如 "请为以下问题提供准确的参考答案：\n\n{input_text}"
 input_field  = "input_text" # 或 "output_text"
 
@@ -112,7 +112,7 @@ output_dir.mkdir(parents=True, exist_ok=True)
 ```json
 {
     "version_name": "gemini_gold",
-    "llm_profile": "openrouter_gemini",
+    "llm_profile": "gold_gemini",
     "model": "google/gemini-2.5-pro-preview",
     "total_count": 100,
     "success_count": 99,
@@ -136,11 +136,11 @@ output_dir.mkdir(parents=True, exist_ok=True)
 
 Orchestrator 同时发起两个 gold-gen Task（并行）：
 ```
-Task 1: gold-gen, version_name=gemini_gold,  llm_profile=openrouter_gemini
-Task 2: gold-gen, version_name=claude_gold,  llm_profile=openrouter_claude
+Task 1: gold-gen, version_name=gemini_gold,  llm_profile=gold_gemini
+Task 2: gold-gen, version_name=claude_gold,  llm_profile=gold_claude
 ```
 
-两个 Task 完成后，Orchestrator 路由两个版本去 eval-quality-score（并行打分，judge 指定 llm_profile=siliconflow）。
+两个 Task 完成后，Orchestrator 路由两个版本去 eval-quality-score（并行打分，judge 指定 llm_profile=judge_default）。
 
 打分完成后，Orchestrator 内联逐条比较分数，生成最终 gold 映射：
 ```python

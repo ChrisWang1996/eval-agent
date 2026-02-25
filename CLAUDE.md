@@ -83,7 +83,7 @@ steps:
   - action: "llm_judge"              # LLM 评判
     operator: "multiclass-classification"
     task_description: "判断 chunk 与 query 的相关性等级"
-    llm_profile: "siliconflow"       # 可选：指定该算子使用的 judge 模型 profile
+    llm_profile: "judge_default"     # 可选：指定该算子使用的 judge 模型 profile
                                      # 省略则使用 llm_config.yaml 的 active profile
     labels:                          # 合法类别标签及含义（多分类必填）
       "0": "不相关：chunk 内容与 query 无关"
@@ -260,7 +260,7 @@ rm -rf tmp/*
 
 调用 `gold-gen` sub-agent，通过 Task 描述传入：
 - `version_name`：版本标识（如 `gemini_gold`）
-- `llm_profile`：使用的 LLM profile（如 `openrouter_gemini`）
+- `llm_profile`：使用的 LLM profile（如 `gold_gemini`、`gold_claude`）
 - `prompt_template`：生成 gold answer 的 prompt，包含 `{input_text}` 占位符
 
 **多版本并行生成 + 选优**：若需要比较两个模型的 gold answer 质量，可同时发起多个 gold-gen Task（并行），再对生成结果各跑一次 eval-quality-score，最后内联比较分数选出最优版本：
@@ -307,12 +307,12 @@ RoutedBatch 有批次级别的 `config` 字段，可用于为不同算子指定�
   "items": [...],
   "total_count": 10,
   "config": {
-    "llm_profile": "openrouter"
+    "llm_profile": "judge_default"
   }
 }
 ```
 
-- `llm_profile` 的值对应 `config/llm_config.yaml` 中 `profiles` 下的 key（如 `"siliconflow"`, `"openrouter"`）
+- `llm_profile` 的值对应 `config/llm_config.yaml` 中 `profiles` 下的 key（如 `"judge_default"`, `"gold_gemini"`）
 - 不指定时，算子默认使用 `llm_config.yaml` 中 `active` 字段指定的 profile
 - 同一任务下不同算子可以使用不同的 judge 模型（在各自的 RoutedBatch.config 中独立设置）
 - 数据来源模型（用于生成 output_text 的模型）通过 `metadata.model_name` 区分，与 judge 模型无关

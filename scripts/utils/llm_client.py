@@ -76,8 +76,8 @@ class LLMClient:
 
     使用示例：
         client = LLMClient()                          # 使用默认 profile
-        client = LLMClient(profile="openrouter")      # 指定 profile
-        # 或: export LLM_PROFILE=openrouter
+        client = LLMClient(profile="gold_gemini")      # 指定 profile
+        # 或: export LLM_PROFILE=gold_gemini
     """
 
     def __init__(

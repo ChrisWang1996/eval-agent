@@ -46,7 +46,7 @@ skills:
 ```python
 from scripts.utils.llm_client import LLMClient
 
-batch_profile = batch.config.get("llm_profile")      # 如 "openrouter"、"siliconflow"
+batch_profile = batch.config.get("llm_profile")      # 如 "judge_default"、"gold_gemini"
 client = LLMClient(profile=batch_profile) if batch_profile else LLMClient()
 # 未指定时使用 llm_config.yaml 中的 active profile
 ```
