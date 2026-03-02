@@ -179,12 +179,55 @@ def compute_plan_tree_metrics(results: list[EvalResult]) -> dict:
     }
 
 
+def compute_citation_check_metrics(results: list[EvalResult]) -> dict:
+    """计算溯源核查指标：URL 有效率、内容忠实度、各类别分布。
+
+    prediction 字段应为 "supported"/"contradicted"/"fabricated"/"url_invalid" 之一。
+    score 字段：supported=1.0，其余=0.0。
+    """
+    valid = [r for r in results if r.status == EvalStatus.SUCCESS]
+    if not valid:
+        return {"total": 0}
+
+    total = len(valid)
+
+    # URL 有效性统计
+    url_invalid = [r for r in valid if r.prediction == "url_invalid"]
+    url_valid_items = [r for r in valid if r.prediction != "url_invalid"]
+
+    url_valid_rate = len(url_valid_items) / total
+
+    # 内容忠实度统计（仅 url_valid 的项）
+    verdict_counts = Counter(r.prediction for r in url_valid_items)
+    supported = verdict_counts.get("supported", 0)
+    contradicted = verdict_counts.get("contradicted", 0)
+    fabricated = verdict_counts.get("fabricated", 0)
+    judged_total = supported + contradicted + fabricated
+
+    faithfulness_rate = supported / judged_total if judged_total else 0.0
+
+    return {
+        "total": total,
+        "url_valid_count": len(url_valid_items),
+        "url_invalid_count": len(url_invalid),
+        "url_valid_rate": round(url_valid_rate, 4),
+        "verdict_distribution": {
+            "supported": supported,
+            "contradicted": contradicted,
+            "fabricated": fabricated,
+        },
+        "faithfulness_rate": round(faithfulness_rate, 4),
+        "hallucination_rate": round(1 - faithfulness_rate, 4),
+    }
+
+
 def main():
     if len(sys.argv) < 3:
         print("用法:")
         print("  python scripts/metrics.py multiclass <results_file>")
         print("  python scripts/metrics.py scoring <results_file>")
         print("  python scripts/metrics.py plan-tree <results_file>")
+        print("  python scripts/metrics.py citation-check <results_file>")
         sys.exit(1)
 
     mode = sys.argv[1]
@@ -202,6 +245,8 @@ def main():
         metrics = compute_scoring_metrics(results)
     elif mode == "plan-tree":
         metrics = compute_plan_tree_metrics(results)
+    elif mode == "citation-check":
+        metrics = compute_citation_check_metrics(results)
     else:
         print(f"未知模式: {mode}")
         sys.exit(1)

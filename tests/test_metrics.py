@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.metrics import compute_multiclass_metrics, compute_scoring_metrics
+from scripts.metrics import compute_multiclass_metrics, compute_scoring_metrics, compute_citation_check_metrics
 from scripts.utils.schemas import EvalResult, EvalStatus
 
 
@@ -142,3 +142,78 @@ class TestScoringMetrics:
         metrics = compute_scoring_metrics(results)
         assert metrics["avg_score"] == 0.5
         assert metrics["median_score"] == 0.5
+
+
+def make_citation_result(eval_id, prediction, status=EvalStatus.SUCCESS):
+    return EvalResult(
+        eval_id=eval_id,
+        operator="citation-check",
+        prediction=prediction,
+        score=1.0 if prediction == "supported" else 0.0,
+        passed=(prediction == "supported"),
+        status=status,
+        reasoning="test reasoning",
+    )
+
+
+class TestCitationCheckMetrics:
+    def test_basic_metrics(self):
+        results = [
+            make_citation_result("1", "supported"),
+            make_citation_result("2", "supported"),
+            make_citation_result("3", "contradicted"),
+            make_citation_result("4", "fabricated"),
+            make_citation_result("5", "url_invalid"),
+        ]
+        metrics = compute_citation_check_metrics(results)
+        assert metrics["total"] == 5
+        assert metrics["url_valid_count"] == 4
+        assert metrics["url_invalid_count"] == 1
+        assert metrics["url_valid_rate"] == 0.8
+        assert metrics["verdict_distribution"]["supported"] == 2
+        assert metrics["verdict_distribution"]["contradicted"] == 1
+        assert metrics["verdict_distribution"]["fabricated"] == 1
+        # faithfulness = 2 / (2+1+1) = 0.5
+        assert metrics["faithfulness_rate"] == 0.5
+        assert metrics["hallucination_rate"] == 0.5
+
+    def test_all_supported(self):
+        results = [make_citation_result(str(i), "supported") for i in range(10)]
+        metrics = compute_citation_check_metrics(results)
+        assert metrics["url_valid_rate"] == 1.0
+        assert metrics["faithfulness_rate"] == 1.0
+        assert metrics["hallucination_rate"] == 0.0
+
+    def test_all_url_invalid(self):
+        results = [make_citation_result(str(i), "url_invalid") for i in range(3)]
+        metrics = compute_citation_check_metrics(results)
+        assert metrics["url_valid_count"] == 0
+        assert metrics["url_invalid_count"] == 3
+        assert metrics["url_valid_rate"] == 0.0
+        # No judged items, faithfulness should be 0
+        assert metrics["faithfulness_rate"] == 0.0
+
+    def test_empty_results(self):
+        metrics = compute_citation_check_metrics([])
+        assert metrics["total"] == 0
+
+    def test_skips_failed_results(self):
+        results = [
+            make_citation_result("1", "supported"),
+            make_citation_result("2", "contradicted", status=EvalStatus.FAILED),
+        ]
+        metrics = compute_citation_check_metrics(results)
+        assert metrics["total"] == 1
+        assert metrics["faithfulness_rate"] == 1.0
+
+    def test_mixed_verdicts(self):
+        results = [
+            make_citation_result("1", "supported"),
+            make_citation_result("2", "supported"),
+            make_citation_result("3", "supported"),
+            make_citation_result("4", "contradicted"),
+        ]
+        metrics = compute_citation_check_metrics(results)
+        # faithfulness = 3/4 = 0.75
+        assert metrics["faithfulness_rate"] == 0.75
+        assert metrics["hallucination_rate"] == 0.25
