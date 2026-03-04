@@ -1,7 +1,15 @@
 {
   "permissions": {
     "allow": [
-      "Bash(python3:*)"
+      "Bash(python3:*)",
+      "Bash(python tmp/data_prep/convert.py)",
+      "Bash(pkill -f \"run_plan_tree_eval.py\")",
+      "Bash(kill 43910 43908)",
+      "Bash(kill 45390 45353 45388 45351)",
+      "Bash(head:*)",
+      "Bash(grep:*)",
+      "Bash(kill 47750:*)",
+      "Bash(python:*)"
     ]
   }
 }

@@ -49,13 +49,24 @@ batch_profile = batch.config.get("llm_profile")
 client = LLMClient(profile=batch_profile) if batch_profile else LLMClient()
 ```
 
-### 2. 逐条评分
-对每条数据，调用 `scripts/utils/llm_client.py` 的 LLMClient：
+### 2. 逐条评分（断点续跑）
+
+初始化 CheckpointManager，跳过已完成的项：
+
+```python
+from scripts.utils.checkpoint import CheckpointManager
+
+ckpt = CheckpointManager("tmp/results/quality-scoring")
+completed_ids = ckpt.load_completed_ids()
+```
+
+对每条数据（跳过 `completed_ids` 中已有的），调用 `scripts/utils/llm_client.py` 的 LLMClient：
 - 构造包含评分标准的 prompt
 - 把 `input_text`（参照）和 `output_text`（待评分对象）提供给 LLM
 - LLM 输出 JSON: `{"score": N, "reasoning": "打分理由"}`
 - `judge()` 或 `judge_json()` 会返回 `(result, call_info)`
 - 将原始分数归一化到 0-1（如 max_score=2，则 score/2）
+- 每条完成后调用 `ckpt.save(result)` 逐条保存
 
 ### 3. 构造 EvalResult
 每条数据的结果：
@@ -75,9 +86,20 @@ EvalResult(
 ```
 
 ### 4. 计算指标并输出
+
+汇总全部结果（含断点恢复 + 本次新增），计算指标：
+
+```python
+results = ckpt.load_all_results()  # 汇总（含断点恢复的）
+```
+
 用 `scripts/metrics.py` 的 `compute_scoring_metrics(results)` 计算分布、均值、中位数。
 
-写入 `tmp/results/{operator_name}/results.json`（OperatorResults schema）。
+写入 `tmp/results/{operator_name}/results.json`（OperatorResults schema）后，清理 checkpoint：
+
+```python
+ckpt.cleanup()  # results.json 写入成功后清理
+```
 
 ## 文件规则
 

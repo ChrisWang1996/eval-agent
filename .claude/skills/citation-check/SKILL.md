@@ -22,38 +22,21 @@ user-invokable: false
 
 #### 第二层：内容忠实度（LLM judge）
 
-对 URL 有效的 citation，判断输出内容是否被源文档支撑。
+对 URL 有效的 citation，用 LLM 判断输出内容是否被源文档支撑。
 
 三分类判定：
 - `supported` — 输出内容有源文档依据支撑
 - `contradicted` — 输出内容与源文档矛盾
 - `fabricated` — 输出内容在源文档中找不到任何依据（无中生有）
 
-### Prompt 构造规范
+### 执行 SOP
 
-```
-你是一个溯源核查专家。你的任务是判断一段带有溯源标记的输出文本，其内容是否能被引用的源文档所支撑。
-
-## 源文档内容
-{source_chunks}
-
-## 待核查的输出文本（包含溯源标记）
-{cited_text}
-
-## 判断标准
-- supported: 输出文本中的关键事实、数据、结论能在源文档中找到明确依据
-- contradicted: 输出文本中的关键事实、数据与源文档内容矛盾
-- fabricated: 输出文本中的关键事实、数据在源文档中完全找不到（无中生有）
-
-注意：
-- 仅评判引用标记附近的内容与源文档的关系，不评判整段文本
-- 数据精度：如源文档写"约1000套"，输出写"1000–2000套"属于 supported（合理范围内的表述差异）
-- 推理/总结性表述如果能从源文档合理推出，算 supported
-- 如果源文档中有多个 chunk，只要任一 chunk 能支撑即为 supported
-
-请严格以 JSON 格式回复：
-{"verdict": "supported|contradicted|fabricated", "reasoning": "你的判断理由，指出具体的事实对比"}
-```
+1. **读取 prompt 模板**：从 `.claude/skills/citation-check/prompt.md` 读取 LLM judge prompt
+2. **遍历每条 citation**：
+   - URL 无效 → 直接标记，不调用 LLM
+   - URL 有效 → 填充 `{source_chunks}` 和 `{cited_text}`，调用 `client.judge_json(prompt)`
+3. **校验输出**：verdict 必须是 supported/contradicted/fabricated 之一
+4. **构造 EvalResult**
 
 ### EvalResult 映射
 
@@ -66,7 +49,7 @@ user-invokable: false
 
 ### 可用脚本工具
 
-`scripts/metrics.py` 提供 `compute_citation_check_metrics(results)` 函数，输入 EvalResult 列表，自动计算：
+`scripts/metrics.py` 提供 `compute_citation_check_metrics(results)` 函数，计算：
 - URL 有效率
 - 内容忠实度（faithfulness_rate）
 - 幻觉率（hallucination_rate）

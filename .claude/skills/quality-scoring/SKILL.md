@@ -8,7 +8,7 @@ user-invokable: false
 
 ### 评估流程
 
-1. **定义评分标准 (Rubric)**：明确每个分数等级的含义
+1. **定义评分标准 (Rubric)**：明确每个分数等级的含义（由 Orchestrator 通过 config 传入）
 2. **逐条 LLM 打分**：对每条数据的 `output_text`（待评估内容），让 LLM 按 rubric 打分并给出理由
 3. **计算聚合指标**：分布、均值、中位数
 
@@ -23,24 +23,14 @@ user-invokable: false
 2 分 — 优秀：完整保留核心信息，表述精炼且准确
 ```
 
-### Prompt 构造规范
+### 执行 SOP
 
-```
-你是一个{领域}质量评估专家。请根据以下评分标准对内容进行打分。
-
-## 评分标准
-{rubric}
-
-## 原始内容（参照）
-{input_text}
-
-## 待评估内容
-{output_text}
-
-## 输出要求
-请严格以 JSON 格式回复：
-{"score": 0-N的整数, "reasoning": "打分理由，指出具体的优缺点"}
-```
+1. **读取 prompt 模板**：从 `.claude/skills/quality-scoring/prompt.md` 读取
+2. **填充变量**：将 `{rubric}`、`{input_text}`、`{output_text}` 替换为实际值。rubric 从 config 中获取
+3. **调用 LLM**：使用 `client.judge_json(prompt)` 获取评分结果
+4. **校验输出**：score 必须为合法的整数分值
+5. **归一化**：`normalized_score = raw_score / max_score`
+6. **构造 EvalResult**
 
 ### 分数归一化
 

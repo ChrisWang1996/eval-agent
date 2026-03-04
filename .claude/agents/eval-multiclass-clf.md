@@ -51,13 +51,24 @@ client = LLMClient(profile=batch_profile) if batch_profile else LLMClient()
 # 未指定时使用 llm_config.yaml 中的 active profile
 ```
 
-### 2. 逐条评估
-对每条数据，调用 `scripts/utils/llm_client.py` 的 LLMClient：
+### 2. 逐条评估（断点续跑）
+
+初始化 CheckpointManager，跳过已完成的项：
+
+```python
+from scripts.utils.checkpoint import CheckpointManager
+
+ckpt = CheckpointManager("tmp/results/multiclass-classification")
+completed_ids = ckpt.load_completed_ids()
+```
+
+对每条数据（跳过 `completed_ids` 中已有的），调用 `scripts/utils/llm_client.py` 的 LLMClient：
 - 构造 prompt，把 `input_text` 和 `output_text` 提供给 LLM
 - 列出所有合法标签及含义，要求 LLM 选择其中一个
 - LLM 输出 JSON: `{"prediction": "标签值", "reasoning": "判断理由"}`
 - `judge_json()` 会返回 `(result, call_info)`
 - 从 `call_info` 中提取 `prompt` 和 `response` 记录到 EvalResult
+- 每条完成后调用 `ckpt.save(result)` 逐条保存
 
 **Prompt 构造示例：**
 ```
@@ -100,13 +111,24 @@ EvalResult(
 ```
 
 ### 5. 计算指标并输出
+
+汇总全部结果（含断点恢复 + 本次新增），计算指标，写入结果文件：
+
+```python
+results = ckpt.load_all_results()  # 汇总（含断点恢复的）
+```
+
 用 `scripts/metrics.py` 的 `compute_multiclass_metrics(results)` 计算：
 - 全局 accuracy
 - 各标签的 precision、recall、f1、support
 - N×N 混淆矩阵
 - 宏平均 macro_precision、macro_recall、macro_f1
 
-写入 `tmp/results/{operator_name}/results.json`（OperatorResults schema）。
+写入 `tmp/results/{operator_name}/results.json`（OperatorResults schema）后，清理 checkpoint：
+
+```python
+ckpt.cleanup()  # results.json 写入成功后清理
+```
 
 ## 文件规则
 

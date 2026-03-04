@@ -12,34 +12,13 @@ user-invokable: false
 2. **与真值对比**：LLM 的判断结果 (prediction) vs 数据集中的人工标注 (expected)
 3. **计算多分类指标**：全局 Accuracy、各标签 P/R/F1/Support、宏平均、N×N 混淆矩阵
 
-### Prompt 构造规范
+### 执行 SOP
 
-评估 prompt 需要清晰地包含：
-- 任务描述：让 LLM 知道在判断什么
-- 输入数据：`input_text`（上下文）和 `output_text`（待判断内容）
-- **完整标签列表**：列出所有合法类别及含义
-- 输出要求：严格 JSON，prediction 必须是合法标签值之一
-
-示例 prompt 结构：
-```
-你是一个{领域}评估专家。请对以下内容进行分类。
-
-## 上下文
-{input_text}
-
-## 待评估内容
-{output_text}
-
-## 分类标准
-- {label_0}: {label_0 的含义}
-- {label_1}: {label_1 的含义}
-- {label_2}: {label_2 的含义}
-（列出全部标签）
-
-## 输出要求
-请严格以 JSON 格式回复，prediction 必须是以上标签之一：
-{"prediction": "标签值", "reasoning": "判断理由"}
-```
+1. **读取 prompt 模板**：从 `.claude/skills/multiclass-classification/prompt.md` 读取
+2. **填充变量**：将 `{input_text}`、`{output_text}`、`{label_list}` 替换为实际值。`{label_list}` 由 config 中的 labels 定义生成
+3. **调用 LLM**：使用 `client.judge_json(prompt)` 获取分类结果
+4. **校验输出**：prediction 必须是 `config.labels` 中的合法标签值（字符串比较），不合法时标记 `status=FAILED`
+5. **构造 EvalResult**
 
 ### LLM 响应解析
 
@@ -47,11 +26,6 @@ user-invokable: false
 1. 直接 JSON 字符串
 2. ` ```json ` 代码块包裹
 3. 文本中嵌入的 JSON 对象
-
-提取后校验：
-- `prediction` 必须是 `config.labels` 中的合法标签值（字符串比较）
-- `reasoning` 为字符串
-- 不合法时将该条标记为 `status=FAILED`
 
 ### 指标计算
 

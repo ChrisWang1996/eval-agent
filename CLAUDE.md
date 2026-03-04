@@ -204,7 +204,8 @@ eval-agent/
 |------|-------|------|---------|
 | 多分类评估 | `eval-multiclass-clf` | 逐条做 N 类分类判断 + 混淆矩阵 + 各标签 P/R/F1 + 全局 ACC + 宏平均 | 相关性等级判断、意图识别、情感分析、质量分级等 |
 | 质量评分 | `eval-quality-score` | 按 rubric 逐条打分 + 分布统计 | 摘要质量、压缩质量、翻译质量等 |
-| 规划树评估 | `eval-plan-tree` | DAG 环检测 + LLM 5 维度打分（意图完整性、逻辑依赖性、金融有效性、并行效率、指令可执行性） | 金融研究规划质量评估 |
+| 规划树评估 | `eval-plan-tree` | DAG 环检测 + LLM 6 维度打分（意图完整性、逻辑依赖性、金融专业度、事实正确性、并发效率、指令可执行性） | 金融研究规划质量评估 |
+| 信息压缩评估 | `eval-compression` | LLM 三维度（信息保留/噪声去除/忠实度）打分（0-5，一位小数）+ 问题类型标签 | 任意场景的信息压缩质量评估 |
 
 算子库会持续扩充。添加新算子 = 新增一个 agent md + 对应的 skill 目录。
 
@@ -217,6 +218,7 @@ eval-agent/
 | `eval-multiclass-clf` | `multiclass-classification` |
 | `eval-quality-score` | `quality-scoring` |
 | `eval-plan-tree` | `plan-tree-evaluation` |
+| `eval-compression` | `compression-evaluation` |
 | `gold-gen` | —（不走 RoutedBatch 路由） |
 
 ## EvalItem 字段说明

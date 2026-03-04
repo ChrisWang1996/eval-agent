@@ -120,6 +120,7 @@ PLAN_TREE_DIMENSIONS = [
     "intent_completeness",
     "logical_dependency",
     "financial_validity",
+    "factual_accuracy",
     "parallelism_efficiency",
     "instruction_executability",
 ]
@@ -128,7 +129,7 @@ PLAN_TREE_DIMENSIONS = [
 def compute_plan_tree_metrics(results: list[EvalResult]) -> dict:
     """计算规划树评估指标：各维度均值、通过率、环检测统计。
 
-    prediction 字段应为 dict，包含 5 个维度分数（0-5）和 has_cycle 标志。
+    prediction 字段应为 dict，包含 6 个维度分数（0-5）和 has_cycle 标志。
     score 字段应为归一化后的 overall_score（overall/5.0）。
     passed 字段：overall_score >= 3.0 且所有维度 >= 2.0。
     """
@@ -221,6 +222,56 @@ def compute_citation_check_metrics(results: list[EvalResult]) -> dict:
     }
 
 
+def compute_compression_metrics(results: list[EvalResult]) -> dict:
+    """计算信息压缩评估指标：分数分布、问题标签分布、通过率。
+
+    prediction 字段应为 float（0.0-5.0）。
+    score 字段应为归一化后的分数（prediction / 5.0）。
+    passed 字段：raw_score >= 3.0。
+    metadata["issues"] 中存放问题标签列表。
+    """
+    valid = [r for r in results if r.status == EvalStatus.SUCCESS]
+    if not valid:
+        return {"total": 0}
+
+    n = len(valid)
+    raw_scores = [r.prediction for r in valid if isinstance(r.prediction, (int, float))]
+    pass_count = sum(1 for r in valid if r.passed)
+
+    sorted_scores = sorted(raw_scores)
+    mid = len(sorted_scores) // 2
+    median = (
+        sorted_scores[mid]
+        if len(sorted_scores) % 2
+        else (sorted_scores[mid - 1] + sorted_scores[mid]) / 2
+    )
+
+    score_distribution = {
+        "0_to_1": sum(1 for s in raw_scores if 0 <= s < 1),
+        "1_to_2": sum(1 for s in raw_scores if 1 <= s < 2),
+        "2_to_3": sum(1 for s in raw_scores if 2 <= s < 3),
+        "3_to_4": sum(1 for s in raw_scores if 3 <= s < 4),
+        "4_to_5": sum(1 for s in raw_scores if 4 <= s <= 5),
+    }
+
+    all_issues: list[str] = []
+    for r in valid:
+        issues = (r.metadata or {}).get("issues", [])
+        all_issues.extend(issues)
+    issue_distribution = dict(Counter(all_issues))
+
+    return {
+        "avg_score": round(sum(raw_scores) / len(raw_scores), 4) if raw_scores else 0.0,
+        "median_score": round(median, 4),
+        "min_score": round(min(raw_scores), 4) if raw_scores else 0.0,
+        "max_score": round(max(raw_scores), 4) if raw_scores else 0.0,
+        "pass_rate": round(pass_count / n, 4),
+        "score_distribution": score_distribution,
+        "issue_distribution": issue_distribution,
+        "total": n,
+    }
+
+
 def main():
     if len(sys.argv) < 3:
         print("用法:")
@@ -228,6 +279,7 @@ def main():
         print("  python scripts/metrics.py scoring <results_file>")
         print("  python scripts/metrics.py plan-tree <results_file>")
         print("  python scripts/metrics.py citation-check <results_file>")
+        print("  python scripts/metrics.py compression <results_file>")
         sys.exit(1)
 
     mode = sys.argv[1]
@@ -247,6 +299,8 @@ def main():
         metrics = compute_plan_tree_metrics(results)
     elif mode == "citation-check":
         metrics = compute_citation_check_metrics(results)
+    elif mode == "compression":
+        metrics = compute_compression_metrics(results)
     else:
         print(f"未知模式: {mode}")
         sys.exit(1)

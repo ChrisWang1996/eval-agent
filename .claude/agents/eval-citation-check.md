@@ -59,15 +59,24 @@ batch_profile = batch_data.get("config", {}).get("llm_profile")
 client = LLMClient(profile=batch_profile) if batch_profile else LLMClient()
 ```
 
-### 2. 逐条评估
+### 2. 逐条评估（断点续跑）
 
-对每条数据分两种情况处理：
+初始化 CheckpointManager，跳过已完成的项：
+
+```python
+from scripts.utils.checkpoint import CheckpointManager
+
+ckpt = CheckpointManager("tmp/results/citation-check")
+completed_ids = ckpt.load_completed_ids()
+```
+
+对每条数据（跳过 `completed_ids` 中已有的），分两种情况处理：
 
 #### 情况 A: URL 无效（metadata.url_valid == False）
 
-直接标记，不调用 LLM：
+直接标记，不调用 LLM，保存到 checkpoint：
 ```python
-EvalResult(
+result = EvalResult(
     eval_id=item["eval_id"],
     operator="citation-check",
     prediction="url_invalid",
@@ -76,43 +85,29 @@ EvalResult(
     passed=False,
     reasoning="溯源 URL 在输入 sources 中不存在",
 )
+ckpt.save(result)
 ```
 
 #### 情况 B: URL 有效（metadata.url_valid == True）
 
-构造 prompt，调用 LLM judge：
+读取 prompt 模板并填充变量：
 
 ```python
-prompt = f"""你是一个溯源核查专家。你的任务是判断一段带有溯源标记的输出文本，其内容是否能被引用的源文档所支撑。
+from pathlib import Path
 
-## 源文档内容
-{input_text}
-
-## 待核查的输出文本（包含溯源标记）
-{output_text}
-
-## 判断标准
-- supported: 输出文本中的关键事实、数据、结论能在源文档中找到明确依据
-- contradicted: 输出文本中的关键事实、数据与源文档内容矛盾
-- fabricated: 输出文本中的关键事实、数据在源文档中完全找不到（无中生有）
-
-注意：
-- 仅评判引用标记附近的内容与源文档的关系，不评判整段文本
-- 数据精度：如源文档写"约1000套"，输出写"1000–2000套"属于 supported（合理范围内的表述差异）
-- 推理/总结性表述如果能从源文档合理推出，算 supported
-- 如果源文档中有多个 chunk，只要任一 chunk 能支撑即为 supported
-
-请严格以 JSON 格式回复：
-{{"verdict": "supported|contradicted|fabricated", "reasoning": "你的判断理由，指出具体的事实对比"}}"""
-
+prompt_template = Path(".claude/skills/citation-check/prompt.md").read_text(encoding="utf-8")
+prompt = prompt_template.format(
+    source_chunks=input_text,
+    cited_text=output_text,
+)
 result, call_info = client.judge_json(prompt)
 verdict = result.get("verdict", "fabricated")
 reasoning = result.get("reasoning", "")
 ```
 
-构造 EvalResult：
+构造 EvalResult 并保存到 checkpoint：
 ```python
-EvalResult(
+result = EvalResult(
     eval_id=item["eval_id"],
     operator="citation-check",
     prediction=verdict,
@@ -124,17 +119,25 @@ EvalResult(
     llm_raw_response=call_info["response"],
     latency_ms=call_info["latency_ms"],
 )
+ckpt.save(result)
 ```
 
 ### 3. 计算指标并输出
 
-```python
-from scripts.metrics import compute_citation_check_metrics
+汇总全部结果（含断点恢复 + 本次新增），计算指标：
 
+```python
+results = ckpt.load_all_results()  # 汇总（含断点恢复的）
+
+from scripts.metrics import compute_citation_check_metrics
 metrics = compute_citation_check_metrics(results)
 ```
 
-写入 `tmp/results/citation-check/results.json`（OperatorResults schema）。
+写入 `tmp/results/citation-check/results.json`（OperatorResults schema）后，清理 checkpoint：
+
+```python
+ckpt.cleanup()  # results.json 写入成功后清理
+```
 
 ## 文件规则
 

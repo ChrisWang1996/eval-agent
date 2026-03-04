@@ -31,6 +31,21 @@ profiles:
     extra_body: {}
     extra_headers: {}
 
+  judge_gemini:
+    base_url: "https://openrouter.ai/api/v1"
+    api_key_env: "OPENROUTER_API_KEY"
+    model: "google/gemini-3.1-pro-preview"
+    max_tokens: 8192
+    temperature: 0.1
+    timeout: 120
+    max_retries: 3
+    retry_base_delay: 5
+    retry_max_delay: 60
+    extra_body:
+      reasoning:
+        enabled: true
+    extra_headers: {}
+
   # ── Gold Answer 生成（高质量模型，用于生成参考答案）──────────
   gold_gemini:
     base_url: "https://openrouter.ai/api/v1"

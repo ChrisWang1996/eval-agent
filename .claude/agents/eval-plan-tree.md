@@ -14,11 +14,15 @@ skills:
 
 > 对每个规划方案，先用脚本检测 DAG 是否存在环形依赖，再用 LLM 从 5 个维度打分，最终输出每个方案的评估结果及聚合指标。
 
+**评估模式：一次一条。** 每次 LLM 调用只评估一个方案，避免多方案注意力交叉污染。
+
+**计算分工：** LLM 只负责输出 5 个维度的原始分数，overall_score（算术平均）和 passed（及格判定）由 Python 代码计算。
+
 **关键字段语义：**
 - `output_text` = **待评估的规划步骤**（支持 JSON / YAML / Markdown 有序和无序列表）
 - `input_text` = **用户原始查询上下文**（可为纯字符串，或 `{"user_query": "...", "current_time": "..."}` 格式）
-- `metadata.query_id` = **盲评分组键**（相同 query_id 的方案合并为一次 LLM 调用）
-- `metadata.model_name` = **方案标识**（如"方案1"，用于 LLM 输出对应）
+- `metadata.query_id` = **分组键**（相同 query_id 的方案属于同一用户查询，但各自独立评估）
+- `metadata.model_name` = **方案标识**（如"方案1"，用于结果标记）
 
 ## 输入
 
@@ -46,28 +50,40 @@ batch_profile = batch.config.get("llm_profile")
 client = LLMClient(profile=batch_profile) if batch_profile else LLMClient()
 ```
 
-### 2. 按 query_id 分组（盲评）
+### 2. 逐条评估每个方案
+
+对 batch.items 中的每一个 RoutedItem，独立执行完整的评估流程：
 
 ```python
-from collections import defaultdict
+from scripts.utils.checkpoint import CheckpointManager
 
-groups = defaultdict(list)
+ckpt = CheckpointManager("tmp/results/plan-tree-evaluation")
+completed_ids = ckpt.load_completed_ids()
+
 for item in batch.items:
-    qid = item.eval_item.metadata.get("query_id", item.eval_id)  # 无 query_id 则单独一组
-    groups[qid].append(item)
+    if item.eval_id in completed_ids:
+        continue  # 断点续跑：跳过已完成
+    try:
+        result = evaluate_single_plan(item, client)
+        ckpt.save(result)  # 逐条保存，crash-safe
+    except Exception as e:
+        err_result = EvalResult(
+            eval_id=item.eval_id,
+            operator="plan-tree-evaluation",
+            score=0.0,
+            passed=False,
+            status=EvalStatus.FAILED,
+            error_message=str(e),
+        )
+        ckpt.save(err_result)
 ```
 
-### 3. 对每组执行评估
-
-对每个分组（1 个或多个方案）：
+### 3. evaluate_single_plan 详细流程
 
 #### 3a. 脚本检测环形依赖（dag-cycle-detection skill）
 
 ```python
-cycle_results = []
-for item in group_items:
-    result = check_plan(item.eval_item.output_text)
-    cycle_results.append(result)
+cycle_res = check_plan(item.eval_item.output_text)
 ```
 
 #### 3b. 解析用户查询上下文
@@ -81,36 +97,28 @@ def extract_query_context(input_text: str) -> tuple[str, str]:
     except (json.JSONDecodeError, AttributeError):
         return input_text, ""
 
-# 用第一条的 input_text 作为查询上下文（同组内相同）
-user_query, current_time = extract_query_context(group_items[0].eval_item.input_text)
+user_query, current_time = extract_query_context(item.eval_item.input_text)
 ```
 
-#### 3c. 构造 plans_block
+#### 3c. 构造 plan_block（单条方案）
 
-`plans_block` 始终使用 `output_text` 的**原始内容**传给 LLM，LLM 能直接读懂各种格式。
-对于 JSON/YAML 格式，额外重新格式化为更易读的 YAML-like 结构（可选增强可读性）。
+`plan_block` 使用 `output_text` 的**原始内容**传给 LLM。
+对于 JSON/YAML 格式，额外重新格式化为更易读的结构。
 
 ```python
-plans_block = ""
-for i, item in enumerate(group_items):
-    plan_label = item.eval_item.metadata.get("model_name", f"方案{i+1}")
-    plans_block += f"\n=== 方案: {plan_label} ===\n"
-
-    # 尝试结构化展示；失败则直接用原始文本
-    try:
-        steps, fmt, _ = parse_steps_multifmt(item.eval_item.output_text)
-        if fmt in ("json", "yaml"):
-            for step in steps:
-                deps = step.get("dependencies", [])
-                plans_block += f"- step_id: {step['step_id']}\n"
-                plans_block += f"  instruction: \"{step['instruction']}\"\n"
-                plans_block += f"  dependencies: {deps}\n"
-        else:
-            # Markdown 等格式直接原文展示
-            plans_block += item.eval_item.output_text.strip() + "\n"
-    except Exception:
-        # 彻底无法解析则原文传入，让 LLM 自己理解
-        plans_block += item.eval_item.output_text.strip() + "\n"
+plan_block = ""
+try:
+    steps, fmt, _ = parse_steps_multifmt(item.eval_item.output_text)
+    if fmt in ("json", "yaml"):
+        for step in steps:
+            deps = step.get("dependencies", [])
+            plan_block += f"- step_id: {step['step_id']}\n"
+            plan_block += f"  instruction: \"{step['instruction']}\"\n"
+            plan_block += f"  dependencies: {deps}\n"
+    else:
+        plan_block = item.eval_item.output_text.strip()
+except Exception:
+    plan_block = item.eval_item.output_text.strip()
 ```
 
 #### 3d. 构造 cycle_hint（有环时提示 LLM）
@@ -119,20 +127,15 @@ for i, item in enumerate(group_items):
 Markdown 等无依赖信息的格式（`cycle_detectable=False`）不提示。
 
 ```python
-cycle_hints = []
-for i, item in enumerate(group_items):
-    cr = cycle_results[i]
-    if cr.get("cycle_detectable", False) and cr["has_cycle"] and not cr.get("parse_error"):
-        plan_label = item.eval_item.metadata.get("model_name", f"方案{i+1}")
-        path = cr.get("cycle_path", [])
-        path_str = " → ".join(str(p) for p in path) if path else "未知"
-        cycle_hints.append(f"⚠ {plan_label} 已检测到循环依赖（路径：{path_str}）。")
-
-if cycle_hints:
-    cycle_hint = "> **注意（脚本预检结果）**：\n" + "\n".join(f"> {h}" for h in cycle_hints)
-    cycle_hint += "\n> 包含循环依赖的方案，其「逻辑依赖性」维度**必须**评为 0.0，无例外。"
-else:
-    cycle_hint = ""
+cycle_hint = ""
+if cycle_res.get("cycle_detectable", False) and cycle_res["has_cycle"] and not cycle_res.get("parse_error"):
+    path = cycle_res.get("cycle_path", [])
+    path_str = " → ".join(str(p) for p in path) if path else "未知"
+    cycle_hint = (
+        f"> **注意（脚本预检结果）**：\n"
+        f"> ⚠ 已检测到循环依赖（路径：{path_str}）。\n"
+        f"> 包含循环依赖的方案，其「逻辑依赖性」维度**必须**评为 0.0，无例外。"
+    )
 ```
 
 #### 3e. 调用 LLM 打分（plan-tree-scoring skill）
@@ -140,90 +143,66 @@ else:
 从 `plan-tree-scoring` SKILL.md 中获取完整 prompt 模板，填入以下变量：
 - `{current_time}` ← `current_time`（空时填"未知"）
 - `{user_query}` ← `user_query`
-- `{plans_block}` ← 构造的 plans_block
+- `{plan_block}` ← 构造的 plan_block（单条方案）
 - `{cycle_hint}` ← 构造的 cycle_hint（无环时为空字符串）
 
 ```python
-# 调用 LLM
+# 调用 LLM（一次只评一条）
 llm_response, call_info = client.judge_json(prompt)
-evaluations = llm_response.get("evaluations", [])
 ```
 
-#### 3f. 合并结果，构造 EvalResult
+#### 3f. 代码计算 overall_score 和 passed
 
-将 LLM 返回的每个方案评估结果，按 `model_name` 匹配回对应的 RoutedItem：
+LLM 只返回 6 个维度的原始分数，由代码完成数学计算和逻辑判断：
 
 ```python
-# 建立 model_name → item 的映射
-name_to_item = {
-    item.eval_item.metadata.get("model_name", f"方案{i+1}"): (item, cycle_results[i])
-    for i, item in enumerate(group_items)
+dims = llm_response  # LLM 直接返回 6 维度的 JSON（非 evaluations 包装）
+
+prediction = {
+    "intent_completeness": dims["intent_completeness"]["score"],
+    "logical_dependency": dims["logical_dependency"]["score"],
+    "financial_validity": dims["financial_validity"]["score"],
+    "factual_accuracy": dims["factual_accuracy"]["score"],
+    "parallelism_efficiency": dims["parallelism_efficiency"]["score"],
+    "instruction_executability": dims["instruction_executability"]["score"],
+    "has_cycle": cycle_res["has_cycle"],
+    "cycle_path": cycle_res.get("cycle_path", []),
 }
 
-for eval_entry in evaluations:
-    model_name = eval_entry["model_name"]
-    item, cycle_res = name_to_item.get(model_name, (None, None))
-    if item is None:
-        continue
+reasoning = dims.get("suggestion", "")
 
-    dims = eval_entry["evaluation"]
-    prediction = {
-        "intent_completeness": dims["intent_completeness"]["score"],
-        "logical_dependency": dims["logical_dependency"]["score"],
-        "financial_validity": dims["financial_validity"]["score"],
-        "parallelism_efficiency": dims["parallelism_efficiency"]["score"],
-        "instruction_executability": dims["instruction_executability"]["score"],
-        "has_cycle": cycle_res["has_cycle"],
-        "cycle_path": cycle_res.get("cycle_path", []),
-    }
-    overall_score = eval_entry["overall_score"]
-    reasoning = eval_entry.get("suggestion", "")
+# 仅在 cycle_detectable=True 且 has_cycle=True 时强制覆盖 logical_dependency = 0.0
+# Markdown 等无依赖信息格式（cycle_detectable=False）不覆盖，由 LLM 自行判断
+if cycle_res["has_cycle"] and cycle_res.get("cycle_detectable", True):
+    prediction["logical_dependency"] = 0.0
 
-    # 仅在 cycle_detectable=True 且 has_cycle=True 时强制覆盖 logical_dependency = 0.0
-    # Markdown 等无依赖信息格式（cycle_detectable=False）不覆盖，由 LLM 自行判断
-    if cycle_res["has_cycle"] and cycle_res.get("cycle_detectable", True):
-        prediction["logical_dependency"] = 0.0
-        dim_vals = [prediction[d] for d in PLAN_TREE_DIMENSIONS]
-        overall_score = round(sum(dim_vals) / len(dim_vals), 1)
+# ★ 代码计算 overall_score（6 维度算术平均值）
+dim_vals = [prediction[d] for d in PLAN_TREE_DIMENSIONS]
+overall_score = round(sum(dim_vals) / len(dim_vals), 1)
 
-    # passed 判定：overall >= 3.0 且所有维度 >= 2.0
-    dim_vals = [prediction[d] for d in PLAN_TREE_DIMENSIONS]
-    passed = (overall_score >= 3.0) and all(v >= 2.0 for v in dim_vals)
+# ★ 代码计算 passed（overall >= 3.0 且所有维度 >= 2.0）
+passed = (overall_score >= 3.0) and all(v >= 2.0 for v in dim_vals)
 
-    results.append(EvalResult(
-        eval_id=item.eval_id,
-        operator="plan-tree-evaluation",
-        prediction=prediction,
-        expected=item.eval_item.expected,
-        score=round(overall_score / 5.0, 4),
-        passed=passed,
-        reasoning=reasoning,
-        llm_prompt=call_info["prompt"],
-        llm_raw_response=call_info["response"],
-        latency_ms=call_info["latency_ms"],
-    ))
-```
-
-### 4. 处理 LLM 失败的情况
-
-若 `judge_json` 抛出异常或返回格式错误，对该组所有方案创建 FAILED 状态的 EvalResult：
-
-```python
-results.append(EvalResult(
+return EvalResult(
     eval_id=item.eval_id,
     operator="plan-tree-evaluation",
-    score=0.0,
-    passed=False,
-    status=EvalStatus.FAILED,
-    error_message=str(e),
-))
+    prediction=prediction,
+    expected=item.eval_item.expected,
+    score=round(overall_score / 5.0, 4),
+    passed=passed,
+    reasoning=reasoning,
+    llm_prompt=call_info["prompt"],
+    llm_raw_response=call_info["response"],
+    latency_ms=call_info["latency_ms"],
+)
 ```
 
-### 5. 计算指标并输出
+### 4. 计算指标并输出
 
 ```python
 from scripts.metrics import compute_plan_tree_metrics
 
+results = ckpt.load_all_results()  # 汇总全部结果（含断点恢复 + 本次新增）
 metrics = compute_plan_tree_metrics(results)
 
 output = OperatorResults(
@@ -240,6 +219,7 @@ output_dir.mkdir(parents=True, exist_ok=True)
 (output_dir / "results.json").write_text(
     output.model_dump_json(indent=2), encoding="utf-8"
 )
+ckpt.cleanup()  # results.json 写入成功后清理 checkpoint
 ```
 
 ## 输出指标说明
@@ -253,6 +233,7 @@ output_dir.mkdir(parents=True, exist_ok=True)
         "intent_completeness": 4.1,
         "logical_dependency": 3.2,
         "financial_validity": 3.9,
+        "factual_accuracy": 4.3,
         "parallelism_efficiency": 3.5,
         "instruction_executability": 4.0
     },
