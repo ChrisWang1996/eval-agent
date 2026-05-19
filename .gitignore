@@ -1,7 +1,17 @@
 .env
+.env.*
+!.env.example
 .DS_Store
+
+# User data and generated artifacts
+input/*
+!input/.gitkeep
 output/
 tmp/
+
+# Local agent/client settings
+.claude/settings.local.json
+
 __pycache__/
 *.pyc
 .pytest_cache/

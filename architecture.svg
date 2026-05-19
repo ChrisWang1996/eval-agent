@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1080" width="1500" height="1080">
+  <defs>
+    <style>
+      .title { font: 700 28px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #111827; }
+      .subtitle { font: 400 14px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #6B7280; }
+      .section-label { font: 700 18px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #111827; }
+      .section-sub { font: 400 12px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #6B7280; }
+      .agent-title { font: 700 16px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #111827; }
+      .agent-desc { font: 400 12px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #4B5563; }
+      .skill-tag { font: 600 11px ui-monospace, "SF Mono", Consolas, monospace; fill: #1E40AF; }
+      .phase-badge { font: 600 12px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #FFFFFF; }
+      .orch-title { font: 700 20px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #FFFFFF; }
+      .orch-sub { font: 400 13px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #E0E7FF; }
+      .footer { font: 400 12px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #6B7280; }
+      .skill-name { font: 600 13px ui-monospace, "SF Mono", Consolas, monospace; fill: #111827; }
+      .skill-desc { font: 400 11px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #4B5563; }
+      .skill-link { font: 600 10px ui-monospace, "SF Mono", Consolas, monospace; fill: #1E40AF; }
+      .group-label { font: 700 13px system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; fill: #1F2937; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#9CA3AF"/>
+    </marker>
+  </defs>
+
+  <!-- 背景 -->
+  <rect width="1500" height="1080" fill="#F9FAFB"/>
+
+  <!-- 标题 -->
+  <text x="750" y="38" text-anchor="middle" class="title">eval-agent 自动评估框架 —— Agent &amp; Skill 设计全景图</text>
+  <text x="750" y="62" text-anchor="middle" class="subtitle">算子化架构：每种评估能力 = 1 个 Agent + 1~N 个 Skill，由 Orchestrator 智能编排</text>
+
+  <!-- ===== Orchestrator ===== -->
+  <g id="orchestrator">
+    <rect x="150" y="88" width="1200" height="120" rx="12" fill="#4F46E5" stroke="#3730A3" stroke-width="1.5"/>
+    <text x="750" y="120" text-anchor="middle" class="orch-title">Orchestrator（主控 Agent · 定义于 eval-agent/CLAUDE.md）</text>
+    <text x="750" y="143" text-anchor="middle" class="orch-sub">需求澄清 · 方案规划 · 数据路由 · 算子编排 · 异常重规划</text>
+    <g transform="translate(200, 165)">
+      <rect width="170" height="32" rx="16" fill="#6366F1"/>
+      <text x="85" y="21" text-anchor="middle" class="phase-badge">P1 需求澄清</text>
+    </g>
+    <g transform="translate(390, 165)">
+      <rect width="170" height="32" rx="16" fill="#6366F1"/>
+      <text x="85" y="21" text-anchor="middle" class="phase-badge">P2 数据准备</text>
+    </g>
+    <g transform="translate(580, 165)">
+      <rect width="170" height="32" rx="16" fill="#6366F1"/>
+      <text x="85" y="21" text-anchor="middle" class="phase-badge">P2.5 Gold 生成</text>
+    </g>
+    <g transform="translate(770, 165)">
+      <rect width="170" height="32" rx="16" fill="#6366F1"/>
+      <text x="85" y="21" text-anchor="middle" class="phase-badge">P3 路由分发</text>
+    </g>
+    <g transform="translate(960, 165)">
+      <rect width="170" height="32" rx="16" fill="#6366F1"/>
+      <text x="85" y="21" text-anchor="middle" class="phase-badge">P4 执行评估</text>
+    </g>
+    <g transform="translate(1150, 165)">
+      <rect width="170" height="32" rx="16" fill="#6366F1"/>
+      <text x="85" y="21" text-anchor="middle" class="phase-badge">P5 生成报告</text>
+    </g>
+  </g>
+
+  <line x1="750" y1="213" x2="750" y2="252" stroke="#9CA3AF" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- ===== Agents 层 ===== -->
+  <g id="agents">
+
+    <!-- ① 数据准备层 -->
+    <g id="data-layer">
+      <rect x="30" y="260" width="340" height="340" rx="12" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+      <text x="200" y="287" text-anchor="middle" class="section-label">① 数据准备层</text>
+      <text x="200" y="305" text-anchor="middle" class="section-sub">产出数据，不产出评估结果</text>
+
+      <g transform="translate(50, 325)">
+        <rect width="300" height="120" rx="10" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.5"/>
+        <text x="150" y="26" text-anchor="middle" class="agent-title">data-prep</text>
+        <text x="150" y="48" text-anchor="middle" class="agent-desc">智能数据准备：探索、理解、清洗、</text>
+        <text x="150" y="64" text-anchor="middle" class="agent-desc">标准化任意格式 → PreparedData</text>
+        <text x="150" y="90" text-anchor="middle" class="skill-tag">skill: safe-file-io</text>
+        <text x="150" y="105" text-anchor="middle" class="skill-tag">tool: scripts/data_prep.py</text>
+      </g>
+
+      <g transform="translate(50, 460)">
+        <rect width="300" height="120" rx="10" fill="#FFFFFF" stroke="#F59E0B" stroke-width="1.5"/>
+        <text x="150" y="26" text-anchor="middle" class="agent-title">gold-gen</text>
+        <text x="150" y="48" text-anchor="middle" class="agent-desc">调用高质量 LLM 批量生成参考答案</text>
+        <text x="150" y="64" text-anchor="middle" class="agent-desc">支持多版本并行生成 + 选优</text>
+        <text x="150" y="90" text-anchor="middle" class="skill-tag">skill: load-yaml-config</text>
+        <text x="150" y="105" text-anchor="middle" class="skill-tag">tool: utils/llm_client.py</text>
+      </g>
+    </g>
+
+    <!-- ② 评估算子层 -->
+    <g id="eval-layer">
+      <rect x="385" y="260" width="790" height="340" rx="12" fill="#EFF6FF" stroke="#2563EB" stroke-width="2"/>
+      <text x="780" y="287" text-anchor="middle" class="section-label">② 评估算子层（5 个专家 Agent）</text>
+      <text x="780" y="305" text-anchor="middle" class="section-sub">每个算子产出 OperatorResults（metrics + 逐条 EvalResult）</text>
+
+      <g transform="translate(400, 325)">
+        <rect width="248" height="120" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+        <text x="124" y="26" text-anchor="middle" class="agent-title">eval-multiclass-clf</text>
+        <text x="124" y="48" text-anchor="middle" class="agent-desc">LLM 多分类 + 混淆矩阵</text>
+        <text x="124" y="64" text-anchor="middle" class="agent-desc">各标签 P/R/F1 + 全局 ACC</text>
+        <text x="124" y="90" text-anchor="middle" class="skill-tag">multiclass-classification</text>
+        <text x="124" y="106" text-anchor="middle" class="skill-tag">summarize-results</text>
+      </g>
+
+      <g transform="translate(656, 325)">
+        <rect width="248" height="120" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+        <text x="124" y="26" text-anchor="middle" class="agent-title">eval-quality-score</text>
+        <text x="124" y="48" text-anchor="middle" class="agent-desc">按 rubric 逐条打分</text>
+        <text x="124" y="64" text-anchor="middle" class="agent-desc">+ 分布统计 + 均值</text>
+        <text x="124" y="90" text-anchor="middle" class="skill-tag">quality-scoring</text>
+        <text x="124" y="106" text-anchor="middle" class="skill-tag">summarize-results</text>
+      </g>
+
+      <g transform="translate(912, 325)">
+        <rect width="248" height="120" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+        <text x="124" y="26" text-anchor="middle" class="agent-title">eval-plan-tree</text>
+        <text x="124" y="48" text-anchor="middle" class="agent-desc">DAG 环检测 + LLM 5 维打分</text>
+        <text x="124" y="64" text-anchor="middle" class="agent-desc">金融研究规划质量评估</text>
+        <text x="124" y="90" text-anchor="middle" class="skill-tag">plan-tree-scoring</text>
+        <text x="124" y="106" text-anchor="middle" class="skill-tag">dag-cycle-detection</text>
+      </g>
+
+      <g transform="translate(528, 460)">
+        <rect width="248" height="120" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+        <text x="124" y="26" text-anchor="middle" class="agent-title">eval-citation-check</text>
+        <text x="124" y="48" text-anchor="middle" class="agent-desc">溯源 URL 有效性校验</text>
+        <text x="124" y="64" text-anchor="middle" class="agent-desc">+ LLM 判定引用忠实度</text>
+        <text x="124" y="90" text-anchor="middle" class="skill-tag">citation-check</text>
+        <text x="124" y="106" text-anchor="middle" class="skill-tag">validate-output-file</text>
+      </g>
+
+      <g transform="translate(784, 460)">
+        <rect width="248" height="120" rx="10" fill="#FFFFFF" stroke="#2563EB" stroke-width="1.5"/>
+        <text x="124" y="26" text-anchor="middle" class="agent-title">eval-compression</text>
+        <text x="124" y="48" text-anchor="middle" class="agent-desc">三维度打分（信息保留/去噪/忠实）</text>
+        <text x="124" y="64" text-anchor="middle" class="agent-desc">0-5 分 + 问题类型标签</text>
+        <text x="124" y="90" text-anchor="middle" class="skill-tag">compression-scoring</text>
+        <text x="124" y="106" text-anchor="middle" class="skill-tag">summarize-results</text>
+      </g>
+    </g>
+
+    <!-- ③ 报告生成层 -->
+    <g id="report-layer">
+      <rect x="1190" y="260" width="280" height="340" rx="12" fill="#ECFDF5" stroke="#059669" stroke-width="2"/>
+      <text x="1330" y="287" text-anchor="middle" class="section-label">③ 报告生成层</text>
+      <text x="1330" y="305" text-anchor="middle" class="section-sub">汇总 + 洞察分析</text>
+
+      <g transform="translate(1210, 395)">
+        <rect width="240" height="140" rx="10" fill="#FFFFFF" stroke="#059669" stroke-width="1.5"/>
+        <text x="120" y="28" text-anchor="middle" class="agent-title">report-generator</text>
+        <text x="120" y="52" text-anchor="middle" class="agent-desc">汇总所有算子结果</text>
+        <text x="120" y="68" text-anchor="middle" class="agent-desc">分析问题模式</text>
+        <text x="120" y="84" text-anchor="middle" class="agent-desc">产出报告 + 改进建议</text>
+        <text x="120" y="110" text-anchor="middle" class="skill-tag">eval-report</text>
+        <text x="120" y="126" text-anchor="middle" class="skill-tag">summarize-results</text>
+      </g>
+    </g>
+  </g>
+
+  <line x1="750" y1="605" x2="750" y2="644" stroke="#9CA3AF" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- ===== Skills 层 ===== -->
+  <g id="skills">
+    <rect x="30" y="652" width="1440" height="340" rx="12" fill="#F3F4F6" stroke="#D1D5DB" stroke-width="2"/>
+    <text x="750" y="680" text-anchor="middle" class="section-label">Skills（可复用能力单元）—— 被上方 Agents 声明调用</text>
+    <text x="750" y="698" text-anchor="middle" class="section-sub">每个 Skill = SKILL.md（能力说明）+ 可选 prompt.md（评判模板）；评估能力 vs 通用工具 双层分离</text>
+
+    <!-- 上排：评估能力 Skills -->
+    <g transform="translate(0, 712)">
+      <text x="50" y="15" class="group-label">评估能力 Skills（6 个，一一对应评估算子）</text>
+
+      <g transform="translate(50, 25)">
+        <rect width="220" height="90" rx="8" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="110" y="24" text-anchor="middle" class="skill-name">multiclass-classification</text>
+        <text x="110" y="46" text-anchor="middle" class="skill-desc">LLM 逐条分类 + 混淆矩阵</text>
+        <text x="110" y="62" text-anchor="middle" class="skill-desc">P/R/F1 + ACC</text>
+        <text x="110" y="80" text-anchor="middle" class="skill-link">→ eval-multiclass-clf</text>
+      </g>
+
+      <g transform="translate(285, 25)">
+        <rect width="220" height="90" rx="8" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="110" y="24" text-anchor="middle" class="skill-name">quality-scoring</text>
+        <text x="110" y="46" text-anchor="middle" class="skill-desc">按 rubric 逐条打分</text>
+        <text x="110" y="62" text-anchor="middle" class="skill-desc">分布统计</text>
+        <text x="110" y="80" text-anchor="middle" class="skill-link">→ eval-quality-score</text>
+      </g>
+
+      <g transform="translate(520, 25)">
+        <rect width="220" height="90" rx="8" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="110" y="24" text-anchor="middle" class="skill-name">plan-tree-scoring</text>
+        <text x="110" y="46" text-anchor="middle" class="skill-desc">5 维度 LLM 打分</text>
+        <text x="110" y="62" text-anchor="middle" class="skill-desc">评估规划树质量</text>
+        <text x="110" y="80" text-anchor="middle" class="skill-link">→ eval-plan-tree</text>
+      </g>
+
+      <g transform="translate(755, 25)">
+        <rect width="220" height="90" rx="8" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="110" y="24" text-anchor="middle" class="skill-name">dag-cycle-detection</text>
+        <text x="110" y="46" text-anchor="middle" class="skill-desc">脚本解析 steps</text>
+        <text x="110" y="62" text-anchor="middle" class="skill-desc">检测循环依赖</text>
+        <text x="110" y="80" text-anchor="middle" class="skill-link">→ eval-plan-tree（配合）</text>
+      </g>
+
+      <g transform="translate(990, 25)">
+        <rect width="220" height="90" rx="8" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="110" y="24" text-anchor="middle" class="skill-name">citation-check</text>
+        <text x="110" y="46" text-anchor="middle" class="skill-desc">URL 有效性 + LLM</text>
+        <text x="110" y="62" text-anchor="middle" class="skill-desc">判定引用忠实度</text>
+        <text x="110" y="80" text-anchor="middle" class="skill-link">→ eval-citation-check</text>
+      </g>
+
+      <g transform="translate(1225, 25)">
+        <rect width="220" height="90" rx="8" fill="#DBEAFE" stroke="#60A5FA" stroke-width="1.5"/>
+        <text x="110" y="24" text-anchor="middle" class="skill-name">compression-scoring</text>
+        <text x="110" y="46" text-anchor="middle" class="skill-desc">三维度打分（0-5）</text>
+        <text x="110" y="62" text-anchor="middle" class="skill-desc">问题类型标签</text>
+        <text x="110" y="80" text-anchor="middle" class="skill-link">→ eval-compression</text>
+      </g>
+    </g>
+
+    <!-- 下排：通用工具 Skills -->
+    <g transform="translate(0, 842)">
+      <text x="50" y="15" class="group-label">通用工具 Skills（5 个，全局共享的基础能力）</text>
+
+      <g transform="translate(50, 25)">
+        <rect width="270" height="90" rx="8" fill="#F3F4F6" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="135" y="24" text-anchor="middle" class="skill-name">safe-file-io</text>
+        <text x="135" y="48" text-anchor="middle" class="skill-desc">校验写入路径是否在允许目录内</text>
+        <text x="135" y="64" text-anchor="middle" class="skill-desc">防止越权写入</text>
+        <text x="135" y="80" text-anchor="middle" class="skill-link" fill="#4B5563">共享：所有 agent</text>
+      </g>
+
+      <g transform="translate(335, 25)">
+        <rect width="270" height="90" rx="8" fill="#F3F4F6" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="135" y="24" text-anchor="middle" class="skill-name">validate-output-file</text>
+        <text x="135" y="48" text-anchor="middle" class="skill-desc">校验输出文件符合</text>
+        <text x="135" y="64" text-anchor="middle" class="skill-desc">Pydantic schema</text>
+        <text x="135" y="80" text-anchor="middle" class="skill-link" fill="#4B5563">共享：所有评估算子</text>
+      </g>
+
+      <g transform="translate(620, 25)">
+        <rect width="270" height="90" rx="8" fill="#F3F4F6" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="135" y="24" text-anchor="middle" class="skill-name">load-yaml-config</text>
+        <text x="135" y="48" text-anchor="middle" class="skill-desc">加载解析 YAML 配置</text>
+        <text x="135" y="64" text-anchor="middle" class="skill-desc">（LLM profile 等）</text>
+        <text x="135" y="80" text-anchor="middle" class="skill-link" fill="#4B5563">共享：所有 LLM agent</text>
+      </g>
+
+      <g transform="translate(905, 25)">
+        <rect width="270" height="90" rx="8" fill="#F3F4F6" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="135" y="24" text-anchor="middle" class="skill-name">summarize-results</text>
+        <text x="135" y="48" text-anchor="middle" class="skill-desc">汇总评估结果</text>
+        <text x="135" y="64" text-anchor="middle" class="skill-desc">计算聚合指标</text>
+        <text x="135" y="80" text-anchor="middle" class="skill-link" fill="#4B5563">共享：所有评估算子</text>
+      </g>
+
+      <g transform="translate(1190, 25)">
+        <rect width="270" height="90" rx="8" fill="#F3F4F6" stroke="#9CA3AF" stroke-width="1.5"/>
+        <text x="135" y="24" text-anchor="middle" class="skill-name">eval-report</text>
+        <text x="135" y="48" text-anchor="middle" class="skill-desc">基于已有评估结果</text>
+        <text x="135" y="64" text-anchor="middle" class="skill-desc">重新生成评估报告</text>
+        <text x="135" y="80" text-anchor="middle" class="skill-link" fill="#4B5563">使用者：report-generator</text>
+      </g>
+    </g>
+  </g>
+
+  <!-- 脚注 -->
+  <g transform="translate(0, 1012)">
+    <text x="750" y="20" text-anchor="middle" class="footer">设计理念：算子 = Agent（LLM 理解与推理） + Skill（可复用评判/打分/工具逻辑）。Agent 不是脚本 wrapper，LLM 或代码实现是算子内部细节。</text>
+    <text x="750" y="42" text-anchor="middle" class="footer">数据交换仅通过 tmp/ 下标准格式文件：PreparedData → RoutedBatch → OperatorResults → EvalReport（均定义于 scripts/utils/schemas.py）</text>
+  </g>
+</svg>

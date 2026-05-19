@@ -1,0 +1,30 @@
+{
+  "name": "eval-agent",
+  "version": "0.1.0",
+  "description": "Agent-based automatic evaluation pipeline with reusable evaluation operators.",
+  "keywords": [
+    "evaluation",
+    "agents",
+    "llm-judge",
+    "metrics",
+    "codex"
+  ],
+  "skills": "./.agents/skills/",
+  "interface": {
+    "displayName": "Eval Agent",
+    "shortDescription": "Agentized evaluation pipeline for model outputs.",
+    "longDescription": "A Codex agents plugin bundle for automatic model-output evaluation. It includes an orchestrator, data preparation, gold-answer generation, reusable evaluation operators, metrics, and report generation.",
+    "developerName": "AutoEval",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Evaluate the data in input/ and generate a report.",
+      "Compare model outputs against labels and summarize metrics.",
+      "Score compression quality for the prepared dataset."
+    ],
+    "brandColor": "#2563EB"
+  }
+}
